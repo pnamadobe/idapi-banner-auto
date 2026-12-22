@@ -43,19 +43,19 @@ function fakeAem (status, resultJson = {}) {
       const body = files[decodeURIComponent(url.slice(AUTHOR.length))]
       return body === undefined ? { ok: false, status: 404 } : ok(body)
     }
-    if (url === 'https://ims.example/token') return ok({ access_token: 'tok' })
-    if (url === 'https://id.example/v3/execute') {
+    if (url === 'https://ims-na1.adobelogin.com/ims/token/v3') return ok({ access_token: 'tok' })
+    if (url === 'https://indesign.adobe.io/v3/execute') {
       execBodies.push(JSON.parse(opts.body))
-      return { status: 202, text: async () => JSON.stringify({ statusUrl: 'https://id.example/status/1' }) }
+      return { status: 202, text: async () => JSON.stringify({ statusUrl: 'https://indesign.adobe.io/status/1' }) }
     }
-    if (url === 'https://id.example/status/1') return ok(status)
-    if (url === 'https://id.example/out/result.json') return ok(resultJson)
+    if (url === 'https://indesign.adobe.io/status/1') return ok(status)
+    if (url === 'https://indesign.adobe.io/out/result.json') return ok(resultJson)
     throw new Error(`unexpected fetch ${url}`)
   })
 }
 
 const FAILED = (errors) => ({ status: 'failed', errors })
-const SUCCEEDED = { status: 'succeeded', outputs: [{ source: 'result.json', destination: { url: 'https://id.example/out/result.json' } }] }
+const SUCCEEDED = { status: 'succeeded', outputs: [{ source: 'result.json', destination: { url: 'https://indesign.adobe.io/out/result.json' } }] }
 const finding = (over) => ({ severity: 'error', code: 'INDD_IMG_MISSING', message: 'row 2: hero "nope.jpg" was not found', rows: [2], column: 'hero', ...over })
 
 const params = (extra) => ({
@@ -65,8 +65,8 @@ const params = (extra) => ({
   template: 'template.indd',
   FFS_CLIENT_ID: 'id',
   FFS_CLIENT_SECRET: 'secret',
-  IMS_ENDPOINT: 'https://ims.example/token',
-  INDESIGN_EXECUTE_URL: 'https://id.example/v3/execute',
+  IMS_ENDPOINT: 'https://ims-na1.adobelogin.com/ims/token/v3',
+  INDESIGN_EXECUTE_URL: 'https://indesign.adobe.io/v3/execute',
   ...extra
 })
 const job = () => ({ stateKey: 'idapi-job-abc', jobId: 'abc', outputFolder: `${FOLDER}/output/stamp`, outputs: [] })

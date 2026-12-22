@@ -7,7 +7,7 @@
 
 ## 1. Executive Summary & Architectural Strengths
 
-- **Functional core, imperative shell:** Most domain logic in `aem-extension/src/aem-assets-assetsview-1/actions/generate-idapi-banners/` (`preflight.js`, `psd.js`, `html5.js`, `images.js`, `classify.js`, `links.js`, `remap.js`, `relations.js`, `package.js`) is factored into pure, dependency-injected modules covered by **22 Jest test suites (223 unit tests)** that run in under 1 second.
+- **Functional core, imperative shell:** Most domain logic in `aem-extension/src/aem-assets-assetsview-1/actions/generate-idapi-banners/` (`preflight.js`, `psd.js`, `html5.js`, `images.js`, `classify.js`, `links.js`, `remap.js`, `relations.js`, `package.js`) is factored into pure, dependency-injected modules covered by **27 Jest test suites (269 unit tests)** that run in under 1 second.
 - **Two-stage preflight gate:** Validating CSV structure, output names, pagemap, and image references before creating a job (Stage 1), followed by template-level checks inside InDesign (`generate_variations.jsx`) and Photoshop (`runPsdChecks`) on batch 0 before rendering variations (Stage 2), prevents wasted renders and silent layout bugs.
 - **Durable batch orchestration:** Splitting CSV rows into small worker batches under the 600-second OpenWhisk activation cap, backed by deterministic job keys (`keyFor`), distributed state locks (`<stateKey>-lock`), stale-queue auto-waking in `generate-idapi-banners-status.js`, and an in-DAM `_idapi-job.json` manifest makes long renders resilient to browser closes and transient failures.
 - **Scoped HMAC writeback for CM360 packaging:** `package.js` and `html5-writeback.js` use a short-lived, constant-time verified (`crypto.timingSafeEqual`) HMAC token bound to a single job, run ID, output folder, and expected 3-file tuple per ad so GitHub Actions never holds an AEM credential.
@@ -110,3 +110,34 @@
   - `aem-extension/src/aem-assets-assetsview-1/actions/generate-idapi-banners/relations.js`
 - **Finding:** End-to-end CM360 zip generation took a long time across size × row combinations due to ~36 sequential AEM HTTP round-trips per ad inside `html5-writeback.js`, globally serialized `initiate` + binary `PUT` uploads in `banner-ads/tools/package/run.mjs`, 60 separate IPC calls to decode GIF frames plus duplicate storyboard screenshots, repeated `deflateRawSync`/`crc32` on cached slice buffers across budget steps and rows, and uncached Playwright Chromium installs in GitHub Actions.
 - **Remediation:** Parallelized `initiateOne`, `completeOne`, `finishAd`, `attachPreview` (5 renditions concurrently), and `applyPlan` in `idapi-banner-auto`; moved `initiate` and parallel binary `uploadParts` outside `serial()`, batch-decoded GIF frames in one `tool.evaluate()` call, deduplicated storyboard screenshots, cached `ad.css` and `backup` reads, memoized `zip()` deflate/CRC in a `WeakMap`, raised default `PACKAGE_CONCURRENCY` to 4, and added npm + Playwright browser caching in `banner-ads/.github/workflows/package.yml`.
+
+---
+
+## 5. Adobe Exchange / Developer Distribution Pre-Submission Audit & Testing Batteries
+
+Cross-referenced against Adobe Developer Distribution (`dd-utils-service`), Extension Quality Platform (EQP), `DEVPLT-803` Malware & Vulnerability Scanning (Trivy, ClamAV, YARA), and the App Builder Submission Guidelines:
+
+### [x] 5.1 Undeclared `js-yaml` Dependency & Unused Starter-Kit Dependencies (`npm-check` Gate)
+- **Finding:** `js-yaml` was imported in `hooks/post-deploy.js` and `test/exchange-compliance.test.js` without being declared in `aem-extension/package.json` (`PKG ERR` in `npx npm-check`), while unused starter-kit packages (`@adobe/exc-app`, `@react-spectrum/list`, `@spectrum-icons/workflow`, `node-html-parser`, `react-router-dom`) inflated `node_modules` and introduced `react-router` CVEs.
+- **Remediation:** Declared `"js-yaml": "^4.1.1"` in `dependencies`, replaced `react-router-dom` in `App.js` with a lightweight `resolveHashRoute` hash router, removed unused packages, and expanded `PKG-04` to check imports across `actions/`, `hooks/`, `web-src/`, and `test/`.
+
+### [x] 5.2 Trivy / `npm audit` Transitive CVE Remediation (`DEVPLT-803`)
+- **Finding:** `@adobe/aio-sdk` pulled in transitive `uuid < 11.1.1` (`GHSA-w5hq-g745-h8pq`, CVSS 7.5) and `minimatch < 11.0.1` (`GHSA-g3hv-75wg-m249`), while `react-router-dom` pulled in `react-router < 7.18.0` (`GHSA-337j-9hxr-rhxg`, CVSS 6.1).
+- **Remediation:** Added `overrides` for `"uuid": "^11.1.1"` and `"@swagger-api/apidom-reference": { "minimatch": "^11.0.8" }` in `aem-extension/package.json` and removed `react-router-dom`, reducing critical, high, and moderate vulnerabilities in `npm audit` to **0** (enforced by `PKG-10`).
+
+### [x] 5.3 1:1 Config Schema, Action Inputs, and `env.dist` Parity (`PKG-07`)
+- **Finding:** `ext.config.yaml` referenced 8 `$ENV_VAR` inputs not present in `app.config.yaml` (`configSchema`), including `ALLOWED_IMS_ORGS` and `PSD_HERO_FRAME_ASPECT`.
+- **Remediation:** Added `ALLOWED_IMS_ORGS` and `PSD_HERO_FRAME_ASPECT` to `app.config.yaml` (`configSchema`) and `docs/EXCHANGE-ADMIN-GUIDE.md`, removed unmapped dev-only `$VAR` bindings from `ext.config.yaml`, added `aem-extension/env.dist` and `.env.dist`, and added `PKG-07` to enforce 1:1 parity across all configuration files and documentation.
+
+### [x] 5.4 Version, `deploy.yaml` APIs, Documentation & Standalone `dist/app.zip` Test Execution (`PKG-08`..`PKG-13`, `UI-01`..`UI-07`)
+- **Finding:**
+  1. `extension-manifest.json` had `"version": "0.0.1"` while `package.json` and `deploy.yaml` had `"1.0.0"`, and `deploy.yaml` inside `dist/app.zip` only listed `InDesignApiSDK` without `PhotoshopApis`.
+  2. `aem-extension/README.md` contained starter-kit boilerplate (`Welcome to my Adobe I/O Application!`) and `../docs/...` links that broke inside `dist/app.zip`.
+  3. When `dist/app.zip` was extracted standalone outside the git monorepo (as EQP and Exchange reviewers do), `.babelrc` and `.eslintrc.json` dotfiles were stripped by `aio app pack`, and `PKG-03`/`PKG-05` failed because `.git` and `../scripts/` did not exist.
+  4. `exchange-compliance.test.js` contained plaintext forbidden identifiers, and several test files (`da.test.js`, `html5.test.js`, `html5-auth.test.js`, `package.test.js`, `site.test.js`) plus `ModalIndesignBannersGeneration.js` contained customer-specific template/folder names and personal account URLs.
+- **Remediation:**
+  - Synced `extension-manifest.json` to `1.0.0`, updated `package.json` metadata (`description`, `author`, `engines.node: ">=22"`), embedded `"babel"` and `"eslintConfig"` in `package.json`, and updated `.github/workflows/*.yml` to Node `22` (`PKG-08`, `PKG-12`).
+  - Bound `PhotoshopApis` alongside `InDesignApiSDK` in `deploy.yaml` (`PKG-13`).
+  - Rewrote `aem-extension/README.md` to be self-contained with zero starter-kit boilerplate or broken relative links (`PKG-09`).
+  - Base64-encoded the forbidden pattern list in `exchange-compliance.test.js`, sanitized all test fixtures and UI links, and made `PKG-03` and `PKG-05` work seamlessly both in the git monorepo and inside a standalone extracted `dist/app.zip`.
+  - Added `test/web-ui.test.js` (`UI-01`..`UI-07`) covering `App.js` hash routing, `actionWebInvoke`, `ExtensionRegistration.js` host context & template selection, and `ModalIndesignBannersGeneration.js` auth headers and Web Crypto SHA-256 job ID parity.

@@ -10,7 +10,7 @@ configSchema:
     - envKey: FFS_CLIENT_ID
       type: 'string'
       title: 'Firefly Services Client ID'
-      description: 'OAuth Server-to-Server Client ID with InDesign API and Photoshop API entitlements'
+      description: 'OAuth Server-to-Server Client ID with InDesign API, Photoshop API, or both entitlements'
     - envKey: FFS_CLIENT_SECRET
       type: 'string'
       title: 'Firefly Services Client Secret'
@@ -32,6 +32,10 @@ configSchema:
       type: 'string'
       title: 'Allowed AEM Author URLs / Programs (Optional)'
       description: 'Comma-separated list of allowed AEM Author URLs, hosts, or program prefixes (e.g. p12345)'
+    - envKey: ALLOWED_IMS_ORGS
+      type: 'string'
+      title: 'Allowed Caller IMS Organization IDs (Optional)'
+      description: 'Comma-separated list of allowed caller Adobe IMS Organization IDs (e.g. XXXXX@AdobeOrg)'
     - envKey: AEM_OAUTH_CLIENT_ID
       type: 'string'
       title: 'AEM OAuth Server-to-Server Client ID (Recommended)'
@@ -65,6 +69,19 @@ configSchema:
         - 'apac'
         - 'aus'
       default: 'amer'
+    - envKey: PSD_HERO_FRAME_ASPECT
+      type: 'string'
+      title: 'PSD Hero Frame Aspect Ratio (Optional)'
+      description: 'Aspect ratio (width/height) of the photo frame in PSD templates (default 2.4709; 0 covers visible area only)'
+      default: '2.4709'
+    - envKey: ALLOWED_DA_ORGS
+      type: 'string'
+      title: 'Allowed Document Authoring Organizations (Optional - HTML5)'
+      description: 'Comma-separated list of allowed DA organization slugs for HTML5 publication (e.g. my-brand-org)'
+    - envKey: ALLOWED_GITHUB_REPOS
+      type: 'string'
+      title: 'Allowed GitHub Packaging Repositories (Optional - CM360)'
+      description: 'Comma-separated list of allowed GitHub repositories (owner/repo or owner/*) for CM360 packaging dispatch'
     - envKey: GITHUB_DISPATCH_TOKEN
       type: 'string'
       title: 'GitHub Dispatch Token (Optional - CM360 Packaging)'

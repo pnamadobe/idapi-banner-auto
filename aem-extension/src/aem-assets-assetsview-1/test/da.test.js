@@ -2,7 +2,7 @@ const da = require('../actions/generate-idapi-banners/da')
 const { daConfig } = require('../actions/generate-idapi-banners/html5')
 
 const AUTHOR = 'https://author-p1-e2.adobeaemcloud.com'
-const cfg = daConfig({ DA_ORG: 'pnamadobe', DA_SITE: 'banner-ads' })
+const cfg = daConfig({ DA_ORG: 'acme', DA_SITE: 'banner-ads' })
 const PAGEMAP = 'pagenumber,pagename,html5,motion\n1,MedRect_300x250,yes,headline:fadeUp\n2,Leader_728x90,no,\n'
 const CSV = 'outputFileName,headline,hero,clickthrough\nSpring,Hi,hero.jpg,https://example.com\n'
 const MANIFEST = {
@@ -70,7 +70,7 @@ test('daGet/daPut: 404 is null, 403 is no-access, PUT sends multipart data', asy
   await expect(da.daGet(cfg, 't', '/ads/secret.html')).rejects.toMatchObject({ code: 'HTML5_DA_NO_ACCESS' })
   await da.daPut(cfg, 't', '/ads/a b.html', '<body></body>', 'text/html')
   const put = calls.at(-1)
-  expect(put.url).toBe('https://admin.da.live/source/pnamadobe/banner-ads/ads/a%20b.html')
+  expect(put.url).toBe('https://admin.da.live/source/acme/banner-ads/ads/a%20b.html')
   expect(put.opts.headers['Content-Type']).toMatch(/^multipart\/form-data; boundary=/)
   expect(put.opts.body.toString()).toMatch(/name="data"; filename="a b.html"\r\nContent-Type: text\/html\r\n\r\n<body><\/body>\r\n--/)
 })
@@ -80,15 +80,15 @@ test('publishHtml5 happy path writes the sheet, the slices into DA beside the pa
   const c = ctx()
   const r = await da.publishHtml5(c)
   expect(r.warnings).toEqual([])
-  expect(r.pages).toEqual([{ page: 'MedRect_300x250', path: '/spring/medrect-300x250', previewUrl: 'https://main--banner-ads--pnamadobe.aem.page/spring/medrect-300x250', rows: 1 }])
+  expect(r.pages).toEqual([{ page: 'MedRect_300x250', path: '/spring/medrect-300x250', previewUrl: 'https://main--banner-ads--acme.aem.page/spring/medrect-300x250', rows: 1 }])
   const puts = calls.filter((x) => x.method === 'PUT' && /admin\.da\.live/.test(x.url))
   expect(puts.map((x) => x.url)).toEqual([
-    'https://admin.da.live/source/pnamadobe/banner-ads/spring/assets/variations.json',
-    'https://admin.da.live/source/pnamadobe/banner-ads/spring/assets/medrect-300x250-static-0.png',
-    'https://admin.da.live/source/pnamadobe/banner-ads/spring/medrect-300x250.html'
+    'https://admin.da.live/source/acme/banner-ads/spring/assets/variations.json',
+    'https://admin.da.live/source/acme/banner-ads/spring/assets/medrect-300x250-static-0.png',
+    'https://admin.da.live/source/acme/banner-ads/spring/medrect-300x250.html'
   ])
   expect(puts[1].opts.body.toString()).toContain('Content-Type: image/png')
-  expect(puts[2].opts.body.toString()).toContain('https://content.da.live/pnamadobe/banner-ads/spring/assets/medrect-300x250-static-0.png')
+  expect(puts[2].opts.body.toString()).toContain('https://content.da.live/acme/banner-ads/spring/assets/medrect-300x250-static-0.png')
   expect(calls.filter((x) => /admin\.hlx\.page\/preview/.test(x.url))).toHaveLength(2)
   // slices are not AEM assets: nothing uploaded to AEM, nothing to approve or deliver later
   expect(c.deps.upload).not.toHaveBeenCalled()
@@ -99,14 +99,14 @@ test('publishHtml5 happy path writes the sheet, the slices into DA beside the pa
 
 test('publishHtml5 puts pages under /<template>/<animationStyle> and supporting files under /assets', async () => {
   const calls = mockFetch([[/metadata\.json/, ok({ 'dam:status': 'approved' })], [/GET https:\/\/admin\.da\.live/, status(404)]])
-  const r = await da.publishHtml5(ctx({ template: 'hgv-template.indd', animationStyle: 'luxury', pagemapText: 'pagenumber,pagename,html5\n1,MedRect_300x250,yes\n' }))
+  const r = await da.publishHtml5(ctx({ template: 'brand-template.indd', animationStyle: 'luxury', pagemapText: 'pagenumber,pagename,html5\n1,MedRect_300x250,yes\n' }))
   expect(r.warnings).toEqual([])
-  expect(r.pages).toEqual([{ page: 'MedRect_300x250', path: '/hgv-template/luxury/medrect-300x250', previewUrl: 'https://main--banner-ads--pnamadobe.aem.page/hgv-template/luxury/medrect-300x250', rows: 1 }])
+  expect(r.pages).toEqual([{ page: 'MedRect_300x250', path: '/brand-template/luxury/medrect-300x250', previewUrl: 'https://main--banner-ads--acme.aem.page/brand-template/luxury/medrect-300x250', rows: 1 }])
   const puts = calls.filter((x) => x.method === 'PUT' && /admin\.da\.live/.test(x.url))
   expect(puts.map((x) => x.url)).toEqual([
-    'https://admin.da.live/source/pnamadobe/banner-ads/hgv-template/luxury/assets/variations.json',
-    'https://admin.da.live/source/pnamadobe/banner-ads/hgv-template/luxury/assets/medrect-300x250-static-0.png',
-    'https://admin.da.live/source/pnamadobe/banner-ads/hgv-template/luxury/medrect-300x250.html'
+    'https://admin.da.live/source/acme/banner-ads/brand-template/luxury/assets/variations.json',
+    'https://admin.da.live/source/acme/banner-ads/brand-template/luxury/assets/medrect-300x250-static-0.png',
+    'https://admin.da.live/source/acme/banner-ads/brand-template/luxury/medrect-300x250.html'
   ])
   expect(puts[2].opts.body.toString()).toContain('fadeDown@0.45/0.9')
 })

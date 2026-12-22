@@ -33,7 +33,7 @@ test('safeName allows bare file names only', () => {
 })
 
 test('buildAds crosses html5 sizes with rows and finds backups', () => {
-  const ads = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, outputs: ['MedRect_300x250_Spring.jpg'], cfg: daConfig({ DA_ORG: 'pnamadobe', DA_SITE: 'banner-ads' }), campaign: 'Spring Sale' })
+  const ads = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, outputs: ['MedRect_300x250_Spring.jpg'], cfg: daConfig({ DA_ORG: 'acme', DA_SITE: 'banner-ads' }), campaign: 'Spring Sale' })
   expect(ads.map((a) => a.name)).toEqual(['MedRect_300x250_Spring', 'MedRect_300x250_Summer', 'Half_300x600_Spring', 'Half_300x600_Summer'])
   expect(ads[0]).toEqual({ page: 'MedRect_300x250', path: '/spring-sale/medrect-300x250', row: 'Spring', budgetKB: 120, name: 'MedRect_300x250_Spring', backup: 'MedRect_300x250_Spring.jpg' })
   expect(ads[1].backup).toBeUndefined()
@@ -41,15 +41,15 @@ test('buildAds crosses html5 sizes with rows and finds backups', () => {
 })
 
 test('buildAds narrows by pages and rows', () => {
-  const ads = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, cfg: daConfig({ DA_ORG: 'pnamadobe', DA_SITE: 'banner-ads' }), campaign: 'c', pages: ['Half_300x600'], rows: ['Summer'] })
+  const ads = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, cfg: daConfig({ DA_ORG: 'acme', DA_SITE: 'banner-ads' }), campaign: 'c', pages: ['Half_300x600'], rows: ['Summer'] })
   expect(ads.map((a) => a.name)).toEqual(['Half_300x600_Summer'])
 })
 
 test('buildAds puts ads under /<template>/<animationStyle>', () => {
-  const ads = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, cfg: daConfig({ DA_ORG: 'pnamadobe', DA_SITE: 'banner-ads' }), campaign: 'Spring Sale', template: 'United Summer.indd', pages: ['Half_300x600'], rows: ['Summer'] })
-  expect(ads[0].path).toBe('/united-summer/half-300x600')
-  const styled = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, cfg: daConfig({ DA_ORG: 'pnamadobe', DA_SITE: 'banner-ads' }), campaign: 'Spring Sale', template: 'United Summer.indd', animationStyle: 'retail', pages: ['Half_300x600'], rows: ['Summer'] })
-  expect(styled[0].path).toBe('/united-summer/retail/half-300x600')
+  const ads = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, cfg: daConfig({ DA_ORG: 'acme', DA_SITE: 'banner-ads' }), campaign: 'Spring Sale', template: 'Brand Summer.indd', pages: ['Half_300x600'], rows: ['Summer'] })
+  expect(ads[0].path).toBe('/brand-summer/half-300x600')
+  const styled = pkg.buildAds({ pagemapText: PAGEMAP, csvText: CSV, cfg: daConfig({ DA_ORG: 'acme', DA_SITE: 'banner-ads' }), campaign: 'Spring Sale', template: 'Brand Summer.indd', animationStyle: 'retail', pages: ['Half_300x600'], rows: ['Summer'] })
+  expect(styled[0].path).toBe('/brand-summer/retail/half-300x600')
 })
 
 test('expectedNames and mimeFor', () => {
@@ -61,9 +61,9 @@ describe('dispatch', () => {
   afterEach(() => { delete global.fetch })
   test('posts a repository_dispatch and expects 204', async () => {
     global.fetch = jest.fn(async () => ({ ok: true, status: 204 }))
-    await pkg.dispatch('pnamadobe/banner-ads', 'ghtok', { job: 'j' })
+    await pkg.dispatch('acme/banner-ads', 'ghtok', { job: 'j' })
     const [url, opts] = global.fetch.mock.calls[0]
-    expect(url).toBe('https://api.github.com/repos/pnamadobe/banner-ads/dispatches')
+    expect(url).toBe('https://api.github.com/repos/acme/banner-ads/dispatches')
     expect(opts.headers.Authorization).toBe('Bearer ghtok')
     expect(JSON.parse(opts.body)).toEqual({ event_type: 'package', client_payload: { job: 'j' } })
   })

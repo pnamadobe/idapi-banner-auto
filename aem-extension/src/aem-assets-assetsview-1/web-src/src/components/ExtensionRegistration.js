@@ -105,6 +105,7 @@ function ExtensionRegistration() {
                 'label': 'Generate Banners',
                 'onClick': async () => {
                   let assetPath = selectedTemplatePath(resourceSelection);
+                  try { assetPath = decodeURIComponent(assetPath); } catch (e) { /* keep raw */ }
                   // strip any urn/scheme prefix so we get a /content/dam/... path
                   const dam = assetPath.indexOf('/content/dam');
                   if (dam > 0) assetPath = assetPath.slice(dam);

@@ -31,7 +31,18 @@ const startAction = require('../actions/generate-idapi-banners').main
 const statusAction = require('../actions/generate-idapi-banners-status').main
 const packageAction = require('../actions/generate-idapi-banners-package').main
 const writebackAction = require('../actions/html5-writeback').main
-const { aemAuthor, isTrustedSliceUrl } = require('../actions/generate-idapi-banners/engine')
+const {
+  aemAuthor,
+  aemContext,
+  inspectInputs,
+  processBatch,
+  isTrustedSliceUrl,
+  isTrustedImsEndpoint,
+  isTrustedIndesignUrl,
+  isTrustedPhotoshopUrl
+} = require('../actions/generate-idapi-banners/engine')
+const { resolveExecuteUrl } = require('../actions/generate-idapi-banners/capability')
+const { publishHtml5 } = require('../actions/generate-idapi-banners/da')
 const pkg = require('../actions/generate-idapi-banners/package')
 const utils = require('../actions/utils')
 
@@ -205,5 +216,153 @@ describe('Layer 2: Security, Auth & Adversarial Boundary Matrix', () => {
     }
     expect(logged).toContain('/content/dam/acme')
     expect(logged).toContain('12345@AdobeOrg')
+  })
+
+  test('SEC-08: restricted template-linked DAM assets outside campaign folder are blocked at preflight, start (even with preflightOverride), worker, and HTML5 DA', async () => {
+    const author = 'https://author-p100-e200.adobeaemcloud.com'
+    const folder = '/content/dam/acme/camp'
+    const secretPath = '/content/dam/restricted/secret.jpg'
+    const tplBinary = Buffer.from(`XMP ${author}${secretPath} END`, 'latin1')
+    const entity = (name) => ({ properties: { name }, class: ['asset'] })
+    const downloads = []
+
+    global.fetch = jest.fn(async (url, opts = {}) => {
+      url = String(url)
+      const ok = (body) => ({
+        ok: true,
+        status: 200,
+        json: async () => body,
+        text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+        arrayBuffer: async () => (Buffer.isBuffer(body) ? body : Buffer.from(String(body)))
+      })
+      // Caller has access to campaign folder, but NOT to /content/dam/restricted/secret.jpg
+      if (opts.method === 'HEAD' && url.includes('/api/assets/acme/camp.json')) return { ok: true, status: 200 }
+      if (opts.method === 'HEAD' && url.endsWith(secretPath)) return { ok: false, status: 403 }
+      if (url.startsWith(`${author}/api/assets/acme/camp.json`)) {
+        return ok({ entities: ['template.indd', 'variations.csv', 'pagemap.csv'].map(entity) })
+      }
+      if (url.startsWith(`${author}/api/assets/`)) return { ok: false, status: 404 }
+      if (url === `${author}${folder}/template.indd`) return ok(tplBinary)
+      if (url === `${author}${folder}/variations.csv`) return ok('outputFileName,hero\nr1,secret.jpg\n')
+      if (url === `${author}${folder}/pagemap.csv`) return ok('pagenumber,pagename\n1,WEB\n')
+      if (url === `${author}${secretPath}`) {
+        downloads.push(url)
+        return ok('SECRET-BYTES')
+      }
+      return { ok: false, status: 404 }
+    })
+
+    const baseParams = {
+      folder,
+      template: 'template.indd',
+      AEM_DEV_TOKEN: 'svc-token',
+      AEM_AUTHOR_URL: author,
+      __ow_headers: { authorization: 'Bearer user-token' }
+    }
+
+    // 1. Stage-1 preflight flags IMG_ACCESS_DENIED and sets ok: false
+    const pf = await inspectInputs(baseParams)
+    expect(pf.ok).toBe(false)
+    expect(pf.deniedLinkedAssets).toEqual([{ name: 'secret.jpg', damPath: secretPath }])
+    expect(pf.findings.some((f) => f.code === 'IMG_ACCESS_DENIED')).toBe(true)
+
+    // 2. Start action returns 403 even with preflightOverride=1
+    const started = await startAction({ ...baseParams, preflightOverride: '1' })
+    expect(started.error.statusCode).toBe(403)
+    expect(started.error.body.error).toMatch(/template-linked asset/i)
+
+    // 3. Worker refuses to fetch unverified external template-linked asset (TOCTOU protection)
+    const workerRes = await processBatch(baseParams, { stateKey: 'idapi-job-x', allowedLinkedAssets: [] }, null)
+    expect(workerRes.error.statusCode).toBe(500)
+    expect(workerRes.error.body.error).toMatch(/access denied for template-linked asset/i)
+    expect(downloads).toEqual([])
+
+    // 4. HTML5 publishHtml5 rejects arbitrary /content/dam/... CSV cells not in verified imageSource
+    const assetIds = []
+    const html5Res = await publishHtml5({
+      cfg: { org: 'o', site: 's', root: '', ref: 'main', previewOrigin: 'https://main--s--o.aem.page', text: {} },
+      daToken: 'da-tok',
+      author,
+      aemToken: 'svc-token',
+      folder,
+      campaign: 'camp',
+      template: 'template.indd',
+      manifest: {},
+      pagemapText: 'pagenumber,pagename,html5\n1,WEB,yes\n',
+      csvText: `outputFileName,hero\nr1,${secretPath}\n`,
+      slices: new Map(),
+      imageSource: new Map(),
+      deps: { assetId: async (p) => { assetIds.push(p); return 'urn:aaid:aem:1' }, fetchBuf: async () => Buffer.alloc(0) }
+    })
+    expect(assetIds).toEqual([])
+    expect(html5Res.warnings.some((w) => w.code === 'HTML5_ASSET_NOT_DELIVERABLE')).toBe(true)
+  })
+
+  test('SEC-09: IMS, InDesign, Photoshop, and writeback endpoints enforce strict Adobe HTTPS allowlists', async () => {
+    expect(isTrustedImsEndpoint('https://ims-na1.adobelogin.com/ims/token/v3')).toBe(true)
+    expect(isTrustedImsEndpoint('https://ims-na1-stg1.adobelogin.com/ims/token/v3')).toBe(true)
+    for (const bad of [
+      'http://ims-na1.adobelogin.com/ims/token/v3',
+      'https://attacker.example.com/ims/token/v3',
+      'https://ims-na1.adobelogin.com.evil.com/ims/token/v3',
+      'https://ims-na1.adobelogin.com/other'
+    ]) {
+      expect(isTrustedImsEndpoint(bad)).toBe(false)
+    }
+
+    expect(isTrustedIndesignUrl('https://indesign.adobe.io/v3/execute')).toBe(true)
+    expect(isTrustedIndesignUrl('https://indesign-stage.adobe.io/v3/remap-links')).toBe(true)
+    for (const bad of [
+      'http://indesign.adobe.io/v3/execute',
+      'https://evil.example.com/v3/execute',
+      'https://indesign.adobe.io.evil.com/v3/execute'
+    ]) {
+      expect(isTrustedIndesignUrl(bad)).toBe(false)
+    }
+
+    expect(isTrustedPhotoshopUrl('https://photoshop-api.adobe.io/v2/create-composite')).toBe(true)
+    expect(isTrustedPhotoshopUrl('https://image.adobe.io/pie/psdService/status')).toBe(true)
+    for (const bad of [
+      'http://photoshop-api.adobe.io/v2/create-composite',
+      'https://evil.example.com/v2/create-composite',
+      'https://photoshop-api.adobe.io.evil.com/v2'
+    ]) {
+      expect(isTrustedPhotoshopUrl(bad)).toBe(false)
+    }
+
+    // Attacker-supplied IMS_ENDPOINT cannot exfiltrate AEM OAuth S2S secrets
+    await expect(aemContext({
+      AEM_AUTHOR_URL: 'https://author-p100-e200.adobeaemcloud.com',
+      AEM_OAUTH_CLIENT_ID: 'cid',
+      AEM_OAUTH_CLIENT_SECRET: 'csec',
+      IMS_ENDPOINT: 'https://attacker.example.com/steal'
+    })).rejects.toThrow(/trusted Adobe IMS/i)
+    expect(global.fetch).not.toHaveBeenCalled()
+
+    // Untrusted INDESIGN_EXECUTE_URL is rejected before any token is sent
+    await expect(resolveExecuteUrl({ INDESIGN_EXECUTE_URL: 'https://attacker.example.com/v3/execute' }, 'tok', null))
+      .rejects.toThrow(/trusted Adobe InDesign API/i)
+  })
+
+  test('SEC-10: ALLOWED_DA_ORGS and ALLOWED_GITHUB_REPOS enforce optional DA/EDS and GitHub dispatch allowlists', async () => {
+    expect(utils.isAllowedDaOrg('my-brand', { ALLOWED_DA_ORGS: 'my-brand,other-org' })).toBe(true)
+    expect(utils.isAllowedDaOrg('evil-org', { ALLOWED_DA_ORGS: 'my-brand,other-org' })).toBe(false)
+    expect(utils.isAllowedGithubRepo('adobe/banner-ads', { ALLOWED_GITHUB_REPOS: 'adobe/*' })).toBe(true)
+    expect(utils.isAllowedGithubRepo('adobe/banner-ads', { ALLOWED_GITHUB_REPOS: 'adobe/banner-ads' })).toBe(true)
+    expect(utils.isAllowedGithubRepo('attacker/evil-repo', { ALLOWED_GITHUB_REPOS: 'adobe/*' })).toBe(false)
+
+    // saveSite rejects unauthorized DA org with 403 before touching DA or AEM
+    const saveRes = await startAction({
+      folder: '/content/dam/acme/camp',
+      saveSite: '1',
+      org: 'evil-org',
+      site: 'banner-ads',
+      ALLOWED_DA_ORGS: 'approved-org',
+      AEM_DEV_TOKEN: 'svc',
+      AEM_AUTHOR_URL: 'https://author-p100-e200.adobeaemcloud.com',
+      __ow_headers: { authorization: 'Bearer user-tok' }
+    })
+    expect(saveRes.error.statusCode).toBe(403)
+    expect(global.fetch).not.toHaveBeenCalled()
   })
 })

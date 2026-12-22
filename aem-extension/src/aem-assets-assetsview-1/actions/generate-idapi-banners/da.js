@@ -200,7 +200,13 @@ async function publishHtml5 (ctx) {
     for (const [col, v] of Object.entries(rec)) {
       const s = String(v).trim()
       if (col === 'clickthrough' || !IMAGE_CELL.test(s) || urlCache.has(s)) continue
-      const damPath = (ctx.imageSource && ctx.imageSource.get(s)) || (s.startsWith('/content/dam/') ? s : `${ctx.folder}/${s}`)
+      // Only resolve images mapped from the campaign folder/subfolders or user-verified template links.
+      const damPath = (ctx.imageSource && ctx.imageSource.get(s)) || (!s.startsWith('/') && !s.includes('..') ? `${ctx.folder}/${s}` : null)
+      if (!damPath) {
+        warn('HTML5_ASSET_NOT_DELIVERABLE', `${col} "${s}": image path must be inside the campaign folder or a verified template link`)
+        urlCache.set(s, s)
+        continue
+      }
       try {
         if (!(await isApproved(author, aemToken, damPath))) {
           warn('HTML5_ASSET_NOT_DELIVERABLE', `${col} "${s}": ${damPath} is not approved, so Dynamic Media will not deliver it`)

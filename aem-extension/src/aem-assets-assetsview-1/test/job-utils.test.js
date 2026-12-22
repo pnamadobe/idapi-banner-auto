@@ -31,7 +31,7 @@ test('publicJob exposes html5 only for HTML5 jobs', () => {
 
 describe('publicJob html5Folder', () => {
   test('HTML5 jobs expose their DA folder', () => {
-    const f = { site: 'pnamadobe/banner-ads', path: '/ads/t/c', daUrl: 'https://da.live/#/pnamadobe/banner-ads/ads/t/c' }
+    const f = { site: 'acme/banner-ads', path: '/ads/t/c', daUrl: 'https://da.live/#/acme/banner-ads/ads/t/c' }
     expect(publicJob({ jobId: 'x', writeHtml5: true, html5Folder: f }).html5Folder).toEqual(f)
   })
   test('image jobs do not', () => {

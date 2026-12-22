@@ -21,22 +21,19 @@ runtimeManifest:
             FFS_CLIENT_ID: $FFS_CLIENT_ID
             FFS_CLIENT_SECRET: $FFS_CLIENT_SECRET
             FFS_ORG_ID: $FFS_ORG_ID
-            FFS_SCOPES: $FFS_SCOPES
-            IMS_ENDPOINT: $IMS_ENDPOINT
             INDESIGN_EXECUTE_URL: $INDESIGN_EXECUTE_URL
             # Input staging uses Adobe I/O Files (@adobe/aio-lib-files) — storage
             # provisioned with the app; no external bucket/SAS to configure.
             # AEM author + the action's own AEM auth (read inputs / write outputs).
-            # Supports OAuth S2S (AEM_OAUTH_CLIENT_ID / AEM_OAUTH_CLIENT_SECRET),
-            # AEM_SC_JSON (base64 Service Credential), or AEM_DEV_TOKEN fallback.
+            # Supports OAuth S2S (AEM_OAUTH_CLIENT_ID / AEM_OAUTH_CLIENT_SECRET)
+            # or AEM_SC_JSON (base64 Service Credential).
             AEM_AUTHOR_URL: $AEM_AUTHOR_URL
             ALLOWED_AEM_AUTHORS: $ALLOWED_AEM_AUTHORS
             ALLOWED_IMS_ORGS: $ALLOWED_IMS_ORGS
+            ALLOWED_DA_ORGS: $ALLOWED_DA_ORGS
             AEM_OAUTH_CLIENT_ID: $AEM_OAUTH_CLIENT_ID
             AEM_OAUTH_CLIENT_SECRET: $AEM_OAUTH_CLIENT_SECRET
-            AEM_OAUTH_SCOPES: $AEM_OAUTH_SCOPES
             AEM_SC_JSON: $AEM_SC_JSON
-            AEM_DEV_TOKEN: $AEM_DEV_TOKEN
             # Shared brand-fonts folder in the DAM (staged into the job's
             # "Document Fonts/"). Optional per-job <folder>/fonts overrides it.
             AEM_FONTS_PATH: $AEM_FONTS_PATH
@@ -60,25 +57,16 @@ runtimeManifest:
             FFS_CLIENT_ID: $FFS_CLIENT_ID
             FFS_CLIENT_SECRET: $FFS_CLIENT_SECRET
             FFS_ORG_ID: $FFS_ORG_ID
-            FFS_SCOPES: $FFS_SCOPES
-            IMS_ENDPOINT: $IMS_ENDPOINT
             INDESIGN_EXECUTE_URL: $INDESIGN_EXECUTE_URL
             AEM_AUTHOR_URL: $AEM_AUTHOR_URL
             ALLOWED_AEM_AUTHORS: $ALLOWED_AEM_AUTHORS
+            ALLOWED_DA_ORGS: $ALLOWED_DA_ORGS
             AEM_OAUTH_CLIENT_ID: $AEM_OAUTH_CLIENT_ID
             AEM_OAUTH_CLIENT_SECRET: $AEM_OAUTH_CLIENT_SECRET
-            AEM_OAUTH_SCOPES: $AEM_OAUTH_SCOPES
             AEM_SC_JSON: $AEM_SC_JSON
-            AEM_DEV_TOKEN: $AEM_DEV_TOKEN
             AEM_FONTS_PATH: $AEM_FONTS_PATH
             PSD_HERO_FRAME_ASPECT: $PSD_HERO_FRAME_ASPECT
             AIO_STATE_REGION: $AIO_STATE_REGION
-            # HTML5 (DA pages + EDS preview). Pages are written as the signed-in user (the start
-            # action passes their IMS token through; it is never stored). Optional overrides:
-            # DA_TOKEN (a token DA accepts for this site), EDS_ADMIN_TOKEN (an EDS admin API key).
-            # The render service token is never used for DA.
-            DA_TOKEN: $DA_TOKEN
-            EDS_ADMIN_TOKEN: $EDS_ADMIN_TOKEN
           limits:
             timeout: 600000
             memorySize: 2048   # PSD templates (~60 MB) + embedded-image outputs overflowed 512 MB
@@ -95,9 +83,7 @@ runtimeManifest:
             ALLOWED_IMS_ORGS: $ALLOWED_IMS_ORGS
             AEM_OAUTH_CLIENT_ID: $AEM_OAUTH_CLIENT_ID
             AEM_OAUTH_CLIENT_SECRET: $AEM_OAUTH_CLIENT_SECRET
-            AEM_OAUTH_SCOPES: $AEM_OAUTH_SCOPES
             AEM_SC_JSON: $AEM_SC_JSON
-            AEM_DEV_TOKEN: $AEM_DEV_TOKEN
             ASSETS_VIEW_TENANT: $ASSETS_VIEW_TENANT
             AIO_STATE_REGION: $AIO_STATE_REGION
           limits:
@@ -114,14 +100,13 @@ runtimeManifest:
             AEM_AUTHOR_URL: $AEM_AUTHOR_URL
             ALLOWED_AEM_AUTHORS: $ALLOWED_AEM_AUTHORS
             ALLOWED_IMS_ORGS: $ALLOWED_IMS_ORGS
+            ALLOWED_DA_ORGS: $ALLOWED_DA_ORGS
+            ALLOWED_GITHUB_REPOS: $ALLOWED_GITHUB_REPOS
             AEM_OAUTH_CLIENT_ID: $AEM_OAUTH_CLIENT_ID
             AEM_OAUTH_CLIENT_SECRET: $AEM_OAUTH_CLIENT_SECRET
-            AEM_OAUTH_SCOPES: $AEM_OAUTH_SCOPES
             AEM_SC_JSON: $AEM_SC_JSON
-            AEM_DEV_TOKEN: $AEM_DEV_TOKEN
             GITHUB_DISPATCH_TOKEN: $GITHUB_DISPATCH_TOKEN
             HTML5_WRITEBACK_SECRET: $HTML5_WRITEBACK_SECRET
-            HTML5_WRITEBACK_URL: $HTML5_WRITEBACK_URL
             ASSETS_VIEW_TENANT: $ASSETS_VIEW_TENANT
             AIO_STATE_REGION: $AIO_STATE_REGION
           limits:
@@ -141,9 +126,7 @@ runtimeManifest:
             ALLOWED_AEM_AUTHORS: $ALLOWED_AEM_AUTHORS
             AEM_OAUTH_CLIENT_ID: $AEM_OAUTH_CLIENT_ID
             AEM_OAUTH_CLIENT_SECRET: $AEM_OAUTH_CLIENT_SECRET
-            AEM_OAUTH_SCOPES: $AEM_OAUTH_SCOPES
             AEM_SC_JSON: $AEM_SC_JSON
-            AEM_DEV_TOKEN: $AEM_DEV_TOKEN
             HTML5_WRITEBACK_SECRET: $HTML5_WRITEBACK_SECRET
             AIO_STATE_REGION: $AIO_STATE_REGION
           limits:

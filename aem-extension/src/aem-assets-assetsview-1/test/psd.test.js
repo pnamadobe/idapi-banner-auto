@@ -127,6 +127,15 @@ test('hero is cover-fitted to the wide frame, so the photo extends past the righ
   expect(framed.offset.horizontal + framed.dimension.width).toBeGreaterThan(890) // photo overhangs the right edge
 })
 
+test('full-bleed smart objects on templates without a band layer keep native Photoshop placement (no 2.47x zoom/shift)', () => {
+  const m = { layers: [{ id: 1, name: 'SEMI_MONO_600x740', type: 'artboard', typeAttributes: { artboard: { artboardRect: { left: 0, top: 0, right: 600, bottom: 740 } } },
+    layers: [{ id: 2, name: 'bg-photo', type: 'smart_object_layer', referenceFrame: { left: 0, top: 0, right: 600, bottom: 380 } }] }] }
+  const body = psd.buildComposite({ sourceUrl: 's', artboards: psd.artboardsFromManifest(m), row: { 'bg-photo': 'runner.png' }, imageUrl: (n) => n, imageDims: () => ({ width: 1800, height: 1050 }), heroFrameAspect: 1700 / 688 })
+  expect(body.edits.layers).toEqual([
+    { id: 2, type: 'smart_object_layer', operation: { type: 'edit' }, smartObject: { smartObjectFile: { source: { url: 'runner.png' } } } }
+  ])
+})
+
 test('editable-only PSD runs request just the PSD output', () => {
   const ab = psd.artboardsFromManifest(manifest)
   const only = psd.buildComposite({ sourceUrl: 's', artboards: ab, row: {}, imageUrl: (n) => n, includePsd: true, includeJpegs: false })

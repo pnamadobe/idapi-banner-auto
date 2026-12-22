@@ -12,6 +12,7 @@ dist
 config.json
 .env*
 !.env.example
+!.env.dist
 .aio
 
 # Adobe I/O console config

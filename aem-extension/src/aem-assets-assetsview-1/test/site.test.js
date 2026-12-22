@@ -17,7 +17,7 @@ jest.mock('../actions/generate-idapi-banners/engine', () => ({
 const { saveSite, pickTarget, siteNames } = require('../actions/generate-idapi-banners/site')
 
 const AUTHOR = 'https://author-p1-e2.adobeaemcloud.com'
-const FOLDER = '/content/dam/26H2/hilton-hgv/automation'
+const FOLDER = '/content/dam/26H2/acme-brand/automation'
 const res = (s, headers = {}) => ({ ok: s >= 200 && s < 300, status: s, headers: { get: (h) => headers[h.toLowerCase()] || null } })
 
 function mockFetch ({ da = res(200), eds = res(200) } = {}) {
@@ -30,7 +30,7 @@ function mockFetch ({ da = res(200), eds = res(200) } = {}) {
   })
   return calls
 }
-const save = (extra = {}) => saveSite({ author: AUTHOR, userToken: 'user-tok', folder: FOLDER, target: '/content/dam/26H2/hilton-hgv', org: 'Acme', site: 'banner-ads', ...extra })
+const save = (extra = {}) => saveSite({ author: AUTHOR, userToken: 'user-tok', folder: FOLDER, target: '/content/dam/26H2/acme-brand', org: 'Acme', site: 'banner-ads', ...extra })
 const uploaded = () => JSON.parse(mockUpload.mock.calls[0][4].toString('utf8'))
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ beforeEach(() => {
 
 test('pickTarget allows the campaign folder or a folder above it, below /content/dam', () => {
   expect(pickTarget(FOLDER)).toBe(FOLDER)
-  expect(pickTarget(FOLDER, '/content/dam/26H2/hilton-hgv/')).toBe('/content/dam/26H2/hilton-hgv')
+  expect(pickTarget(FOLDER, '/content/dam/26H2/acme-brand/')).toBe('/content/dam/26H2/acme-brand')
   expect(() => pickTarget(FOLDER, '/content/dam/other')).toThrow(expect.objectContaining({ status: 400 }))
   expect(() => pickTarget(FOLDER, '/content/dam')).toThrow(expect.objectContaining({ status: 400 }))
   expect(() => pickTarget('/var/x')).toThrow(expect.objectContaining({ status: 400 }))
@@ -54,13 +54,13 @@ test('siteNames lowercases good names and explains bad ones', () => {
 
 test('checks DA and EDS as the user, then writes html5.json into the chosen folder as the user', async () => {
   const calls = mockFetch()
-  await expect(save()).resolves.toEqual({ site: 'acme/banner-ads', savedAt: '/content/dam/26H2/hilton-hgv' })
+  await expect(save()).resolves.toEqual({ site: 'acme/banner-ads', savedAt: '/content/dam/26H2/acme-brand' })
   expect(calls[0].url).toBe('https://admin.da.live/list/acme/banner-ads')
   expect(calls[0].opts.headers.Authorization).toBe('Bearer user-tok')
   expect(calls[1]).toMatchObject({ url: 'https://main--banner-ads--acme.aem.page/blocks/ad/ad.js', opts: { method: 'HEAD' } })
   expect(calls[1].opts.headers).toBeUndefined()
   const [author, token, where, name, , mime] = mockUpload.mock.calls[0]
-  expect([author, token, where, name, mime]).toEqual([AUTHOR, 'user-tok', '/content/dam/26H2/hilton-hgv', 'html5.json', 'application/json'])
+  expect([author, token, where, name, mime]).toEqual([AUTHOR, 'user-tok', '/content/dam/26H2/acme-brand', 'html5.json', 'application/json'])
   expect(uploaded()).toEqual({ DA_ORG: 'acme', DA_SITE: 'banner-ads' })
 })
 
@@ -68,7 +68,7 @@ test('keeps other keys of an html5.json already there', async () => {
   mockFetch()
   mockDownload.mockResolvedValue(Buffer.from('{"DA_ORG":"old","DA_SITE":"old","EDS_REF":"stage","DA_ADS_ROOT":"/campaigns"}'))
   await save()
-  expect(mockDownload).toHaveBeenCalledWith(AUTHOR, 'user-tok', '/content/dam/26H2/hilton-hgv/html5.json')
+  expect(mockDownload).toHaveBeenCalledWith(AUTHOR, 'user-tok', '/content/dam/26H2/acme-brand/html5.json')
   expect(uploaded()).toEqual({ DA_ORG: 'acme', DA_SITE: 'banner-ads', EDS_REF: 'stage', DA_ADS_ROOT: '/campaigns' })
 })
 
@@ -114,7 +114,7 @@ test('a site without the ad block is refused; a sign-in-protected or unreachable
 
 test('an AEM folder the user cannot write to is a 403', async () => {
   mockFetch()
-  mockUpload.mockRejectedValue(new Error('initiateUpload /content/dam/26H2/hilton-hgv -> 403'))
+  mockUpload.mockRejectedValue(new Error('initiateUpload /content/dam/26H2/acme-brand -> 403'))
   await expect(save()).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/can't add files/) })
   mockUpload.mockRejectedValue(new Error('PUT -> 500'))
   await expect(save()).rejects.toMatchObject({ status: 502 })

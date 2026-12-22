@@ -8,7 +8,7 @@ jobs:
     environment: stage
     strategy:
       matrix:
-        node-version: ['20']
+        node-version: ['22']
         os: [macOS-latest, ubuntu-latest, windows-latest]
     steps:
       - name: Checkout

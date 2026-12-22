@@ -36,7 +36,7 @@ const worker = require('../actions/generate-idapi-banners-worker')
 const { keyFor } = require('../actions/job-utils')
 
 const FOLDER = '/content/dam/x'
-const TEMPLATE = 'hgv-template.indd'
+const TEMPLATE = 'brand-template.indd'
 const params = (extra) => ({ folder: FOLDER, AEM_DEV_TOKEN: 'aem', mode: 'html5', template: TEMPLATE, ...extra })
 const key = keyFor(FOLDER, false, TEMPLATE, false, true)
 
@@ -83,11 +83,11 @@ test('an HTML5 start in a folder without html5.json is refused with 422', async 
 test('the HTML5 job links the folder\'s own site from html5.json', async () => {
   const res = await start(params({ __ow_headers: { authorization: 'Bearer user-tok' } }))
   expect(mockSite).toHaveBeenCalledWith('https://author-p1-e2.adobeaemcloud.com', 'aem', FOLDER)
-  expect(res.body.html5Folder).toEqual({ site: 'acme/ads-site', path: '/hgv-template/editorial', daUrl: 'https://da.live/#/acme/ads-site/hgv-template/editorial', animationStyle: 'editorial' })
+  expect(res.body.html5Folder).toEqual({ site: 'acme/ads-site', path: '/brand-template/editorial', daUrl: 'https://da.live/#/acme/ads-site/brand-template/editorial', animationStyle: 'editorial' })
 
   mockStore.clear()
   const kinetic = await start(params({ animationStyle: 'kinetic', __ow_headers: { authorization: 'Bearer user-tok' } }))
-  expect(kinetic.body.html5Folder).toEqual({ site: 'acme/ads-site', path: '/hgv-template/kinetic', daUrl: 'https://da.live/#/acme/ads-site/hgv-template/kinetic', animationStyle: 'kinetic' })
+  expect(kinetic.body.html5Folder).toEqual({ site: 'acme/ads-site', path: '/brand-template/kinetic', daUrl: 'https://da.live/#/acme/ads-site/brand-template/kinetic', animationStyle: 'kinetic' })
 })
 
 test('a non-HTML5 start requires a user token for folder access, but sends none to the worker', async () => {
@@ -253,10 +253,10 @@ test('aemContext mints an OAuth S2S token when AEM_OAUTH_CLIENT_ID and AEM_OAUTH
     AEM_AUTHOR_URL: 'https://author-p1-e2.adobeaemcloud.com',
     AEM_OAUTH_CLIENT_ID: 'cid',
     AEM_OAUTH_CLIENT_SECRET: 'csec',
-    IMS_ENDPOINT: 'https://ims.example/token'
+    IMS_ENDPOINT: 'https://ims-na1.adobelogin.com/ims/token/v3'
   })
   expect(ctx).toEqual({ author: 'https://author-p1-e2.adobeaemcloud.com', aemToken: 'oauth-s2s-tok' })
-  expect(global.fetch).toHaveBeenCalledWith('https://ims.example/token', expect.objectContaining({ method: 'POST' }))
+  expect(global.fetch).toHaveBeenCalledWith('https://ims-na1.adobelogin.com/ims/token/v3', expect.objectContaining({ method: 'POST' }))
 })
 
 test('fetchWithRetry retries 429 Too Many Requests and honors Retry-After', async () => {

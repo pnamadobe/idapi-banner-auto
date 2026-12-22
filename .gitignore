@@ -23,6 +23,8 @@ cloud/AEM-EXTENSION-DESIGN.md
 
 # Local-only debranded render helper (hardcoded personal paths)
 run_debrand.sh
+*-Production.json
+*-Stage.json
 
 # Internal follow-ups (real technical-account id + personal Azure container) — keep local.
 TODO.md

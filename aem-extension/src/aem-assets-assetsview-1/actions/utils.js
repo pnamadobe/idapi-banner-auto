@@ -152,6 +152,41 @@ function isAllowedImsOrg (params = {}) {
 }
 
 /**
+ * Checks whether a GitHub repository ("owner/repo") is allowed when ALLOWED_GITHUB_REPOS is configured.
+ * Supports exact "owner/repo" entries and "owner/*" organization wildcards.
+ *
+ * @param {string} repo repository in "owner/repo" format.
+ * @param {object} [params] action input parameters.
+ * @returns {boolean}
+ */
+function isAllowedGithubRepo (repo, params = {}) {
+  const allowedRaw = String(params.ALLOWED_GITHUB_REPOS || '').trim()
+  if (!allowedRaw) return true
+  const allowed = allowedRaw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  if (!allowed.length) return true
+  const target = String(repo || '').trim().toLowerCase()
+  if (!target) return false
+  const owner = target.split('/')[0]
+  return allowed.some((entry) => entry === target || (entry.endsWith('/*') && entry.slice(0, -2) === owner))
+}
+
+/**
+ * Checks whether a Document Authoring organization is allowed when ALLOWED_DA_ORGS is configured.
+ *
+ * @param {string} org DA organization slug.
+ * @param {object} [params] action input parameters.
+ * @returns {boolean}
+ */
+function isAllowedDaOrg (org, params = {}) {
+  const allowedRaw = String(params.ALLOWED_DA_ORGS || '').trim()
+  if (!allowedRaw) return true
+  const allowed = allowedRaw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  if (!allowed.length) return true
+  const target = String(org || '').trim().toLowerCase()
+  return Boolean(target) && allowed.includes(target)
+}
+
+/**
  * Initializes @adobe/aio-lib-state, passing `{ region }` only when AIO_STATE_REGION is configured.
  *
  * @param {object} stateLib @adobe/aio-lib-state module
@@ -199,6 +234,8 @@ module.exports = {
   userBearer,
   userImsOrg,
   isAllowedImsOrg,
+  isAllowedGithubRepo,
+  isAllowedDaOrg,
   initState,
   stringParameters,
   checkMissingRequestInputs

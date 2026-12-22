@@ -1,25 +1,23 @@
 {
   "name": "aem-banner-automation",
   "version": "1.0.0",
-  "author": "Adobe",
+  "description": "InDesign and Photoshop banner automation extension for AEM Assets View",
+  "author": "Adobe Experience Cloud Architecture & Solutions",
+  "license": "Apache-2.0",
   "private": true,
   "dependencies": {
     "@adobe/aio-lib-files": "^4.1.4",
     "@adobe/aio-lib-state": "^5.4.0",
     "@adobe/aio-sdk": "^6",
-    "@adobe/exc-app": "^0.2.21",
     "@adobe/react-spectrum": "^3.4.0",
     "@adobe/uix-guest": "^0.10.5",
-    "@react-spectrum/list": "^3.0.0-rc.0",
-    "@spectrum-icons/workflow": "^3.2.0",
     "chalk": "^4",
     "core-js": "^3.6.4",
+    "js-yaml": "^4.1.1",
     "node-fetch": "^2.6.0",
-    "node-html-parser": "^5.4.2-0",
     "react": "^16.13.1",
     "react-dom": "^16.13.1",
     "react-error-boundary": "^1.2.5",
-    "react-router-dom": "^6.3.0",
     "regenerator-runtime": "^0.13.5"
   },
   "devDependencies": {
@@ -38,18 +36,54 @@
     "test": "jest --passWithNoTests ./test",
     "test:smoke": "node scripts/smoke-test-deployed.mjs",
     "e2e": "jest --collectCoverage=false --testRegex ./e2e",
-    "lint": "eslint --ignore-pattern web-src --ignore-pattern '*.jsx' --no-error-on-unmatched-pattern test src actions",
+    "lint": "eslint --ignore-pattern web-src --ignore-pattern '*.jsx' --no-error-on-unmatched-pattern test src actions hooks",
     "lint:fix": "npm run lint -- --fix"
   },
+  "babel": {
+    "presets": [
+      [
+        "@babel/preset-env",
+        {
+          "targets": {
+            "node": "current"
+          }
+        }
+      ]
+    ],
+    "plugins": [
+      "@babel/plugin-transform-react-jsx"
+    ]
+  },
+  "eslintConfig": {
+    "env": {
+      "node": true,
+      "es6": true,
+      "jest": true
+    },
+    "parserOptions": {
+      "ecmaVersion": 2020
+    },
+    "plugins": [
+      "jest"
+    ],
+    "extends": [
+      "eslint:recommended",
+      "plugin:jest/recommended"
+    ]
+  },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "overrides": {
     "tar": "^7.5.21",
     "tar-fs": "^2.1.4",
     "axios": "^1.15.1",
     "cookie": "^0.7.2",
-    "@tootallnate/once": "^2.0.1"
+    "@tootallnate/once": "^2.0.1",
+    "uuid": "^11.1.1",
+    "@swagger-api/apidom-reference": {
+      "minimatch": "^11.0.8"
+    }
   },
   "aio-app-builder-templates": [
     "@adobe/aem-assets-assetsview-ext-tpl"

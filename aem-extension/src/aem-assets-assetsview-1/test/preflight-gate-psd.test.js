@@ -44,11 +44,11 @@ function fakeAem (pagemap, csv = CSV) {
       const body = files[decodeURIComponent(url.slice(AUTHOR.length))]
       return body === undefined ? { ok: false, status: 404 } : ok(body)
     }
-    if (url === 'https://ims.example/token') return ok({ access_token: 'tok' })
-    if (url.endsWith('/v2/generate-manifest')) return { status: 202, text: async () => JSON.stringify({ statusUrl: 'https://ps.example/status/manifest' }) }
+    if (url === 'https://ims-na1.adobelogin.com/ims/token/v3') return ok({ access_token: 'tok' })
+    if (url.endsWith('/v2/generate-manifest')) return { status: 202, text: async () => JSON.stringify({ statusUrl: 'https://photoshop-api.adobe.io/status/manifest' }) }
     if (url.endsWith('/v2/create-composite')) return { status: 500, text: async () => 'boom' }
-    if (url === 'https://ps.example/status/manifest') return ok({ status: 'succeeded', result: { outputs: [{ destination: { url: 'https://ps.example/out/manifest' } }] } })
-    if (url === 'https://ps.example/out/manifest') return ok(JSON.stringify(MANIFEST))
+    if (url === 'https://photoshop-api.adobe.io/status/manifest') return ok({ status: 'succeeded', result: { outputs: [{ destination: { url: 'https://photoshop-api.adobe.io/out/manifest' } }] } })
+    if (url === 'https://photoshop-api.adobe.io/out/manifest') return ok(JSON.stringify(MANIFEST))
     throw new Error(`unexpected fetch ${url}`)
   })
 }
@@ -60,8 +60,8 @@ const params = (extra) => ({
   template: 'template.psd',
   FFS_CLIENT_ID: 'id',
   FFS_CLIENT_SECRET: 'secret',
-  IMS_ENDPOINT: 'https://ims.example/token',
-  PS_API_BASE: 'https://ps.example',
+  IMS_ENDPOINT: 'https://ims-na1.adobelogin.com/ims/token/v3',
+  PS_API_BASE: 'https://photoshop-api.adobe.io',
   ...extra
 })
 const job = () => ({ stateKey: 'idapi-job-abc', jobId: 'abc', outputFolder: `${FOLDER}/output/stamp`, outputs: [] })
@@ -111,6 +111,43 @@ test('a later batch (rowOffset > 0) does not repeat the template checks', async 
 
 test('a CSV that matches the template passes the gate and reaches the render', async () => {
   fakeAem('pagenumber,pagename\n1,A\n2,B\n')
+  const res = await processBatch(params(), job(), null)
+  expect(composites().length).toBeGreaterThan(0)
+  expect(res.error.body.error).not.toMatch(/Preflight found/)
+})
+
+test('a PSD folder without pagemap.csv passes Stage-1 and Stage-2 preflight and renders all PSD artboards', async () => {
+  const { inspectInputs } = require('../actions/generate-idapi-banners/engine')
+  const files = {
+    [`${FOLDER}/template.psd`]: 'PSD',
+    [`${FOLDER}/variations.csv`]: CSV,
+    [`${FOLDER}/one.jpg`]: 'JPG'
+  }
+  global.fetch = jest.fn(async (url) => {
+    url = String(url)
+    calls.push(url)
+    const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body), arrayBuffer: async () => Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) })
+    if (url.startsWith(`${AUTHOR}/api/assets/x.json`)) return ok({ entities: ['template.psd', 'variations.csv', 'one.jpg'].map(entity) })
+    if (url.startsWith(`${AUTHOR}/api/assets/`)) return { ok: false, status: 404 }
+    if (url.startsWith(AUTHOR)) {
+      const body = files[decodeURIComponent(url.slice(AUTHOR.length))]
+      return body === undefined ? { ok: false, status: 404 } : ok(body)
+    }
+    if (url === 'https://ims-na1.adobelogin.com/ims/token/v3') return ok({ access_token: 'tok' })
+    if (url.endsWith('/v2/generate-manifest')) return { status: 202, text: async () => JSON.stringify({ statusUrl: 'https://photoshop-api.adobe.io/status/manifest' }) }
+    if (url.endsWith('/v2/create-composite')) return { status: 500, text: async () => 'boom' }
+    if (url === 'https://photoshop-api.adobe.io/status/manifest') return ok({ status: 'succeeded', result: { outputs: [{ destination: { url: 'https://photoshop-api.adobe.io/out/manifest' } }] } })
+    if (url === 'https://photoshop-api.adobe.io/out/manifest') return ok(JSON.stringify(MANIFEST))
+    throw new Error(`unexpected fetch ${url}`)
+  })
+
+  const pf = await inspectInputs(params())
+  expect(pf.ok).toBe(true)
+  expect(pf.variationRows).toBe(1)
+  expect(pf.pageCount).toBe(0)
+  expect(pf.variations).toBe('variations.csv')
+  expect(pf.pagemap).toBe('')
+
   const res = await processBatch(params(), job(), null)
   expect(composites().length).toBeGreaterThan(0)
   expect(res.error.body.error).not.toMatch(/Preflight found/)

@@ -265,9 +265,11 @@ export default function ModalIndesignBannersGeneration() {
   const [estimateError, setEstimateError] = useState('');
   const [findings, setFindings] = useState([]);
   const [override, setOverride] = useState(false);
+  const [substituteFonts, setSubstituteFonts] = useState(false);
   const notFoundPolls = useRef(0);
   const [confetti, setConfetti] = useState(false);
   const [html5Run, setHtml5Run] = useState(false);
+  const [lastMode, setLastMode] = useState('images');
   const [lastHtml5, setLastHtml5] = useState(null); // last finished HTML5 run with published pages, if any
   const [editSite, setEditSite] = useState(false);
   const [animationStyle, setAnimationStyle] = useState(DEFAULT_ANIMATION_STYLE);
@@ -314,6 +316,10 @@ export default function ModalIndesignBannersGeneration() {
   useEffect(() => { getAuth(); }, []);
 
   const hasErrors = findings.some((f) => f.severity === 'error');
+  const hasFontError = findings.some((f) => f.severity === 'error' && f.code === 'PSD_FONT_MISSING');
+  const hasOtherErrors = findings.some((f) => f.severity === 'error' && f.code !== 'PSD_FONT_MISSING');
+  const inspecting = !estimate && !estimateError;
+  const blockedByErrors = inspecting || (hasOtherErrors && !override) || (hasFontError && !substituteFonts && !override);
 
   const inspect = () => {
     const url = resolveActionUrl();
@@ -337,7 +343,7 @@ export default function ModalIndesignBannersGeneration() {
   // resumes polling. Anything else (none yet, failed, no pages) leaves the start screen as is.
   useEffect(() => {
     const url = resolveActionUrl('generate-idapi-banners-status');
-    if (!folder || !template || !url || /\.psd$/i.test(template)) return undefined;
+    if (!folder || !template || !url) return undefined;
     let cancelled = false;
     (async () => {
       try {
@@ -425,8 +431,23 @@ export default function ModalIndesignBannersGeneration() {
 
   const close = () => guestConnection && guestConnection.host.modal.closeDialog();
 
-  // mode: 'images' (flattened images only) | 'both' (images + editable file) | 'editable' (editable file only)
-  async function generate(mode = 'images') {
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Let an open React Spectrum Picker/popover handle Escape first.
+      if (document.querySelector('[role="listbox"], [role="dialog"]')) return;
+      if (editSite) { setEditSite(false); return; }
+      if (status === 'html5-confirm') { setError(''); setStatus('idle'); return; }
+      if (status === 'error') { setError(''); setStatus(html5Run ? 'html5-confirm' : 'idle'); return; }
+      if (status !== 'running') close();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [status, editSite, html5Run, guestConnection]);
+
+  // mode: 'images' (flattened images only) | 'both' (images + editable file) | 'editable' (editable file only) | 'html5'
+  async function generate(mode = 'images', opts = {}) {
+    setLastMode(mode);
     setStatus('running');
     setError('');
     notFoundPolls.current = 0;
@@ -442,7 +463,8 @@ export default function ModalIndesignBannersGeneration() {
       params.animationStyle = animationStyle;
     }
     setHtml5Run(mode === 'html5');
-    if (override && hasErrors) params.preflightOverride = '1';
+    if ((override && hasOtherErrors) || opts.preflightOverride) params.preflightOverride = '1';
+    if (substituteFonts || opts.substituteFonts) params.substituteFonts = '1';
     const { token, imsOrg: org } = await getAuth();
     if (!token) {
       setError('Assets View did not share your sign-in with this dialog. Reload Assets View and try again.');
@@ -515,8 +537,8 @@ export default function ModalIndesignBannersGeneration() {
               <View backgroundColor="gray-100" padding="size-150" borderRadius="regular">
                 <Flex direction="column" gap="size-50">
                   <Text><b>Rows to execute:</b> {estimate.variationRows}</Text>
-                  <Text><b>Template pages:</b> {estimate.pageCount} (from pagemap)</Text>
-                  <Text><b>Estimated images:</b> {estimate.variationRows * estimate.pageCount} JPGs</Text>
+                  <Text><b>Template {/\.psd$/i.test(template) && !estimate.pageCount ? 'artboards' : 'pages'}:</b> {estimate.pageCount ? `${estimate.pageCount} (from pagemap)` : 'all artboards in PSD'}</Text>
+                  <Text><b>Estimated images:</b> {estimate.pageCount ? `${estimate.variationRows * estimate.pageCount} JPGs` : `${estimate.variationRows} × all PSD artboards`}</Text>
                   <Text><b>Estimated editable files:</b> {estimate.variationRows} {/\.psd$/i.test(template) ? 'PSDs' : 'INDDs'} when selected</Text>
                 </Flex>
               </View>
@@ -525,26 +547,31 @@ export default function ModalIndesignBannersGeneration() {
             {estimateError && <Text>Could not calculate output estimates; generation can still be started.</Text>}
             {error && <Text><b>{error}</b></Text>}
             {findings.length > 0 && <FindingsPanel findings={findings} />}
-            {hasErrors && (
+            {hasFontError && (
+              <Checkbox isSelected={substituteFonts} onChange={setSubstituteFonts}>
+                Substitute missing font{estimate && estimate.missingFonts && estimate.missingFonts.length === 1 ? '' : 's'} automatically{estimate && estimate.suggestedSubstitute ? ` (use ${estimate.suggestedSubstitute})` : ''}
+              </Checkbox>
+            )}
+            {hasOtherErrors && (
               <Checkbox isSelected={override} onChange={setOverride}>
                 Generate anyway (the problems above will probably make some or all banners fail)
               </Checkbox>
             )}
             <ButtonGroup orientation="vertical" width="100%">
-              <Button variant="accent" width="100%" isDisabled={hasErrors && !override} onPress={() => generate('images')}>Generate banners</Button>
+              <Button variant="accent" width="100%" isDisabled={blockedByErrors} onPress={() => generate('images')}>Generate banners</Button>
               <Button
                 variant="primary"
                 width="100%"
-                isDisabled={editableKind === 'PSD'}
+                isDisabled={!lastHtml5 && blockedByErrors}
                 onPress={() => {
                   setError('');
                   if (lastHtml5) { setHtml5Run(true); setResult(lastHtml5); setStatus('done'); } else setStatus('html5-confirm');
                 }}
               >
-                {editableKind === 'PSD' ? 'HTML5 banners (InDesign templates only for now)' : lastHtml5 ? 'Manage HTML5 banners' : 'Generate HTML5 banners'}
+                {lastHtml5 ? 'Manage HTML5 banners' : 'Generate HTML5 banners'}
               </Button>
-              <Button variant="primary" width="100%" isDisabled={hasErrors && !override} onPress={() => generate('both')}>Generate banners + editable file</Button>
-              <Button variant="primary" width="100%" isDisabled={hasErrors && !override} onPress={() => generate('editable')}>Editable {editableKind}s only (no flattened images)</Button>
+              <Button variant="primary" width="100%" isDisabled={blockedByErrors} onPress={() => generate('both')}>Generate banners + editable file</Button>
+              <Button variant="primary" width="100%" isDisabled={blockedByErrors} onPress={() => generate('editable')}>Editable {editableKind}s only (no flattened images)</Button>
               <Button variant="secondary" width="100%" onPress={close}>Cancel</Button>
             </ButtonGroup>
           </Flex>
@@ -558,7 +585,7 @@ export default function ModalIndesignBannersGeneration() {
                 <Text><b>Template:</b> {template || '(auto-detect in folder)'}</Text>
                 <Text><b>Folder:</b> {folder}</Text>
                 {estimate && Array.isArray(estimate.html5Pages) && (
-                  <Text><b>HTML5 sizes:</b> {estimate.html5Pages.length ? estimate.html5Pages.join(', ') : 'none (no pagemap row has html5 = yes)'}</Text>
+                  <Text><b>HTML5 sizes:</b> {estimate.html5Pages.length ? estimate.html5Pages.join(', ') : (estimate.html5AllArtboards ? 'all PSD artboards' : 'none (no pagemap row has html5 = yes)')}</Text>
                 )}
               </Flex>
             </View>
@@ -601,13 +628,18 @@ export default function ModalIndesignBannersGeneration() {
             {!estimate && !estimateError && <Text>Inspecting the CSV and page map…</Text>}
             {error && <Text><b>{error}</b></Text>}
             {findings.length > 0 && <FindingsPanel findings={findings} />}
-            {hasErrors && (
+            {hasFontError && (
+              <Checkbox isSelected={substituteFonts} onChange={setSubstituteFonts}>
+                Substitute missing font{estimate && estimate.missingFonts && estimate.missingFonts.length === 1 ? '' : 's'} automatically{estimate && estimate.suggestedSubstitute ? ` (use ${estimate.suggestedSubstitute})` : ''}
+              </Checkbox>
+            )}
+            {hasOtherErrors && (
               <Checkbox isSelected={override} onChange={setOverride}>
                 Generate anyway (the problems above will probably make some or all banners fail)
               </Checkbox>
             )}
             <ButtonGroup orientation="vertical" width="100%">
-              <Button variant="accent" width="100%" isDisabled={(hasErrors && !override) || (estimate && Array.isArray(estimate.html5Pages) && !estimate.html5Pages.length) || !!(estimate && estimate.html5SiteError) || editSite} onPress={() => generate('html5')}>Generate HTML5 banners</Button>
+              <Button variant="accent" width="100%" isDisabled={blockedByErrors || (estimate && Array.isArray(estimate.html5Pages) && !estimate.html5Pages.length && !estimate.html5AllArtboards) || !!(estimate && estimate.html5SiteError) || editSite} onPress={() => generate('html5')}>Generate HTML5 banners</Button>
               <Button variant="secondary" width="100%" onPress={() => { setError(''); setStatus('idle'); }}>Back</Button>
             </ButtonGroup>
           </Flex>
@@ -666,12 +698,22 @@ export default function ModalIndesignBannersGeneration() {
           </Flex>
         )}
 
-        {status === 'error' && (
+        {status === 'error' && (() => {
+          const fontFindings = (result && Array.isArray(result.findings) ? result.findings : []).filter((f) => f.code === 'PSD_FONT_MISSING');
+          const isMissingFont = fontFindings.length > 0 || /missing_fonts|Missing font/i.test(error);
+          return (
           <Flex direction="column" gap="size-150">
-            <Heading level={3}>Generation failed</Heading>
+            <Heading level={3}>{isMissingFont ? 'Missing font in template' : 'Generation failed'}</Heading>
             <View backgroundColor="gray-100" padding="size-150" borderRadius="regular">
               <Flex direction="column" gap="size-75">
-                <Text>{error}</Text>
+                {fontFindings.length > 0
+                  ? fontFindings.map((f, i) => <Text key={`mf-${i}`}>{f.message}</Text>)
+                  : <Text>{error}</Text>}
+                {isMissingFont && (
+                  <Text>
+                    <b>Options:</b> Upload the missing font file (<code>.ttf</code> or <code>.otf</code>) to <b>/content/dam/fonts</b> (or <b>{folder}/fonts</b>) in AEM and publish it, then retry — or click <b>Generate with substitute font</b> below to render using the closest matching font available in AEM.
+                  </Text>
+                )}
                 {/not_started|poll timeout|InDesign API did not start/i.test(error) && (
                   <Text>⚠ <b>Upstream Adobe InDesign API issue:</b> Your template and inputs passed validation, but the external Adobe InDesign API cloud service did not start or finish the render job in time. Please wait a couple of minutes and try again.</Text>
                 )}
@@ -683,11 +725,17 @@ export default function ModalIndesignBannersGeneration() {
               <Text>Check the job manifest in <b>{(result && result.outputFolder) || `${folder}/output`}/_idapi-job.json</b>, then retry after correcting the reported issue.</Text>
             )}
             <ButtonGroup>
+              {isMissingFont && (
+                <Button variant="accent" onPress={() => generate(lastMode, { substituteFonts: true, preflightOverride: true })}>
+                  Generate with substitute font
+                </Button>
+              )}
               <Button variant="primary" onPress={() => { setError(''); setStatus(html5Run ? 'html5-confirm' : 'idle'); }}>Back</Button>
               <Button variant="secondary" onPress={close}>Close</Button>
             </ButtonGroup>
           </Flex>
-        )}
+          );
+        })()}
 
         {confetti && <Confetti onDone={() => setConfetti(false)} />}
 

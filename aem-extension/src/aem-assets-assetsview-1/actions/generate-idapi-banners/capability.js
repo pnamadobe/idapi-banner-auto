@@ -16,6 +16,15 @@ const path = require('path')
 const CAPABILITY_TTL = 365 * 24 * 3600
 const DEFAULT_INDESIGN_BASE = 'https://indesign.adobe.io'
 
+function isTrustedIndesignUrl (url) {
+  try {
+    const u = new URL(String(url || '').trim())
+    return u.protocol === 'https:' && /^indesign(?:-[a-z0-9-]+)?\.adobe\.io$/i.test(u.hostname)
+  } catch (e) {
+    return false
+  }
+}
+
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -152,6 +161,9 @@ function capabilityCacheKey (clientId, scriptHash) {
 
 async function registerCapability (params, tok, opts = {}) {
   const base = String(params.INDESIGN_API_BASE || DEFAULT_INDESIGN_BASE).replace(/\/+$/, '')
+  if (!isTrustedIndesignUrl(base)) {
+    throw new Error('INDESIGN_API_BASE must be a trusted Adobe InDesign API HTTPS endpoint')
+  }
   const { zip, manifest, scriptHash } = buildCapabilityBundle(opts)
   const { contentType, body } = multipartZipBody(zip)
   const headers = {
@@ -162,28 +174,36 @@ async function registerCapability (params, tok, opts = {}) {
   }
   const res = await fetch(`${base}/v3/capability`, { method: 'POST', headers, body })
   const text = await res.text()
+  if (res.status === 403) {
+    throw new Error('Access denied by the Adobe InDesign API (403): verify your Firefly Services credential has InDesign API entitlement (required for .indd templates).')
+  }
   if (!res.ok) {
     throw new Error(`InDesign capability registration failed (${res.status}): ${text.slice(0, 400)}`)
   }
   let parsed
   try { parsed = JSON.parse(text) } catch (e) { parsed = null }
   const url = parsed && (parsed.url || parsed.executeUrl)
-  if (!url || !/^https:\/\//i.test(url)) {
-    throw new Error(`InDesign capability registration returned no execution URL: ${text.slice(0, 300)}`)
+  if (!url || !isTrustedIndesignUrl(url)) {
+    throw new Error(`InDesign capability registration returned no trusted execution URL: ${text.slice(0, 300)}`)
   }
   return { url, manifest, scriptHash }
 }
 
 async function resolveExecuteUrl (params, tok, state, logger, opts = {}) {
   const explicit = String(params.INDESIGN_EXECUTE_URL || '').trim()
-  if (explicit && !opts.forceRegister) return explicit
+  if (explicit && !opts.forceRegister) {
+    if (!isTrustedIndesignUrl(explicit)) {
+      throw new Error('INDESIGN_EXECUTE_URL must be a trusted Adobe InDesign API HTTPS endpoint')
+    }
+    return explicit
+  }
   const { scriptHash } = buildCapabilityBundle(opts)
   const key = capabilityCacheKey(params.FFS_CLIENT_ID, scriptHash)
   if (state && !opts.forceRegister && typeof state.get === 'function') {
     try {
       const cached = await state.get(key)
       const url = cached && String(cached.value || '').trim()
-      if (/^https:\/\//i.test(url)) return url
+      if (isTrustedIndesignUrl(url)) return url
     } catch (e) { /* state miss */ }
   }
   if (logger && typeof logger.info === 'function') {
@@ -202,6 +222,7 @@ module.exports = {
   buildCapabilityBundle,
   multipartZipBody,
   capabilityCacheKey,
+  isTrustedIndesignUrl,
   registerCapability,
   resolveExecuteUrl
 }

@@ -1,8 +1,8 @@
 {
   "name": "idapi-banners",
   "id": "idapi-banners",
-  "description": "Automate banner generation using InDesign API",
-  "version": "0.0.1",
+  "description": "Automate on-brand static and HTML5 banner generation using Adobe InDesign and Photoshop APIs",
+  "version": "1.0.0",
   "actionBarActions": [
     {
       "label": "InDesign Banners generation",

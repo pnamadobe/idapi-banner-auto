@@ -243,14 +243,23 @@ describe('preflight: Photoshop template checks', () => {
     expect(find(r, 'PSD_TEXT_IN_IMAGE_LAYER')).toMatchObject({ severity: 'warn', row: 2, column: 'hero' })
   })
 
-  test('a missing font warns unless a matching file is staged', () => {
+  test('a missing font is an error unless a matching file is staged or substituteFonts is enabled', () => {
     const m = manifest({ status: font('Poppins-SemiBold', false) })
-    const lost = pf.runPsdChecks({ csvText: csv, pagemapText: PAGEMAP, manifest: m, stagedFonts: [] })
-    expect(find(lost, 'PSD_FONT_MISSING')).toMatchObject({ severity: 'warn' })
+    const lost = pf.runPsdChecks({ csvText: csv, pagemapText: PAGEMAP, manifest: m, stagedFonts: ['Lato-Bold.ttf'] })
+    expect(find(lost, 'PSD_FONT_MISSING')).toMatchObject({ severity: 'error' })
     expect(find(lost, 'PSD_FONT_MISSING').message).toContain('Poppins-SemiBold')
-    expect(lost.ok).toBe(true)
+    expect(find(lost, 'PSD_FONT_MISSING').message).toContain('Lato-Bold')
+    expect(lost.ok).toBe(false)
+    expect(lost.missingFonts).toEqual(['Poppins-SemiBold'])
+    expect(lost.suggestedSubstitute).toBe('Lato-Bold')
+
+    const sub = pf.runPsdChecks({ csvText: csv, pagemapText: PAGEMAP, manifest: m, stagedFonts: ['Lato-Bold.ttf'], substituteFonts: true })
+    expect(find(sub, 'PSD_FONT_MISSING')).toMatchObject({ severity: 'warn' })
+    expect(sub.ok).toBe(true)
+
     const staged = pf.runPsdChecks({ csvText: csv, pagemapText: PAGEMAP, manifest: m, stagedFonts: ['Poppins-SemiBold.ttf'] })
     expect(find(staged, 'PSD_FONT_MISSING')).toBeUndefined()
+    expect(staged.ok).toBe(true)
   })
 
   test('available fonts and unknown manifest shapes produce no font finding', () => {

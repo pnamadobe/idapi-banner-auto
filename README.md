@@ -8,9 +8,9 @@ designer ever touching InDesign. It runs **headless in the cloud** on the Adobe
 InDesign API: no desktop app, no manual export, no workstation in the loop — a
 whole campaign's worth of on-brand banners, rendered on demand.
 
-> **New: animated HTML5 banners from the same InDesign template.** Mark pages `html5` in the page map and
-> **Generate HTML5 banners** in the Generate Banners dialog turns the `.indd` into live, animated ads: one Edge Delivery Services page per
-> size, previewable for every variation, then packaged as **CM360-ready zips** with a GIF preview and a
+> **New: animated HTML5 banners from InDesign (`.indd`) *and* Photoshop (`.psd`) templates.**
+> **Generate HTML5 banners** in the Generate Banners dialog turns either template into live, animated ads: one Edge Delivery Services page per
+> size (or per PSD artboard — no `pagemap.csv` required for PSDs), previewable for every variation, then packaged as **CM360-ready zips** with a GIF preview and a
 > storyboard. No HTML authoring and no second design file. See
 > [HTML5 banners and CM360 zips](#html5-banners-and-cm360-zips).
 
@@ -22,6 +22,8 @@ whole campaign's worth of on-brand banners, rendered on demand.
 > AEM Assets View and click **Generate Banners** — InDesign templates render on the
 > Adobe InDesign API, Photoshop templates on the Adobe Photoshop API (v2). See
 > [Photoshop (PSD) templates](#photoshop-psd-templates).
+
+> **Disclaimer & Data Handling:** Provided as a reference accelerator and demonstration solution for non-critical creative automation workflows. Core rendering uses first-party Adobe services only (AEM CS, temporary Adobe I/O Files staging, and Adobe Firefly Services InDesign/Photoshop APIs). Optional HTML5 publishing uses Adobe DA/EDS under the signed-in user's token, and optional CM360 packaging dispatches to a customer-configured GitHub Actions repository using a short-lived, run-scoped HMAC writeback token (never an AEM credential). See [`aem-extension/README.md`](aem-extension/README.md#security-data-handling--disclaimer) for full security controls.
 
 ![Banners rendered from one template — multiple placements, English and Spanish headlines, and two campaign versions](examples/showcase-hero.jpg)
 
@@ -160,7 +162,7 @@ flowchart LR
 - **Governed by design, not by discipline.** On-brand output isn't a review
   step you hope people follow — it's a property of the template they can't
   bypass.
-- **Static and HTML5 from one source.** The same INDD drives the JPG/PNG set and the animated HTML5 set,
+- **Static and HTML5 from one source.** The same `.indd` or `.psd` drives the JPG/PNG set and the animated HTML5 set,
   so display and rich-media ads never drift apart.
 - **Zero dependencies.** The cloud harness is a single Node ≥ 18 file: no npm
   install, no supply chain, easy to audit and drop anywhere.
@@ -254,14 +256,14 @@ the first file named `*template*.indd|psd` is used.)
 
 ### What to generate
 
-The Generate Banners dialog offers these choices (the first three for both InDesign and Photoshop templates):
+The Generate Banners dialog offers four choices for both InDesign (`.indd`) and Photoshop (`.psd`) templates:
 
 | Button | You get |
 |---|---|
-| **Generate banners** | The flattened JPGs only (one per page/size per variation). |
+| **Generate banners** | The flattened JPGs only (one per page/artboard per variation). |
 | **Generate banners + editable file** | The JPGs **and** one editable file per variation: an `.indd` (with its multi-page PDF and a preview) or a `.psd`. |
 | **Editable files only** | Just the editable `.indd` (plus its PDF and AEM preview) or `.psd`, with **no flattened images** uploaded. |
-| **Generate HTML5 banners** (InDesign) | Animated HTML5 ads: one EDS page per `html5` size with a preview link per variation, then **Package for CM360** for zips, GIF previews and storyboards. See [HTML5 banners and CM360 zips](#html5-banners-and-cm360-zips). |
+| **Generate HTML5 banners** | Animated HTML5 ads (`.indd` and `.psd`): one EDS page per `html5` size (or every artboard on a `.psd` without a pagemap) with a preview link per variation, then **Package for CM360** for zips, GIF previews and storyboards. See [HTML5 banners and CM360 zips](#html5-banners-and-cm360-zips). |
 
 Each choice is its own job, so you can run images first and editable files later without them blocking each other.
 For InDesign, the page images are still rendered (the first page becomes the `.indd`'s AEM preview) but not uploaded;
@@ -310,17 +312,27 @@ Opening the file:
 A Photoshop template works like an InDesign one, with **layer names in place of Script
 Labels**:
 
-- **One artboard per size.** Name each artboard exactly like the `pagename` column of the
-  pagemap CSV (`WEB_LEADERBOARD_1000x320`, …). Only the artboards the pagemap lists are rendered.
+- **One artboard per size (`pagemap.csv` optional).** Name each artboard for its banner size
+  (`WEB_LEADERBOARD_1000x320`, `300x250`, …). If a `pagemap.csv` is present, only the listed
+  artboards are rendered in pagemap order; if omitted, **every artboard in the PSD** is rendered
+  automatically (for both flat JPG/PSD runs and HTML5 banners).
 - **Layer name = CSV column.** A **text layer** named `headline` takes the `headline`
   column; a **smart object** named `hero` takes the image file named in the `hero` column.
   Use the same layer names on every artboard. Static layers (backgrounds, shapes, bars)
   are left alone, and hidden layers stay hidden. A line break in a cell becomes a paragraph
   break in the text layer.
 - **Output.** One JPG per artboard per row (`<artboard>_<outputFileName>.jpg`). With
-  **+ editable file**, one `.psd` per row too (all artboards), embedded smart objects.
-- **Fonts.** Put the fonts the template uses in the shared `/content/dam/fonts` folder or the
-  job's `fonts/` subfolder. A missing font fails the job rather than silently substituting one.
+  **+ editable file**, one `.psd` per row too (all artboards), embedded smart objects. With
+  **Generate HTML5 banners**, static layers are automatically partitioned into transparent RGBA
+  z-band PNG slices around dynamic text and smart-object layers (even if the PSD's artboards use
+  opaque white or custom background fills) and published to Document Authoring / EDS.
+- **Fonts & smart substitution.** Put the fonts the template uses in the shared `/content/dam/fonts`
+  folder or the job's `fonts/` subfolder and publish them. If a font is missing, Stage-2 preflight
+  (`PSD_FONT_MISSING`) stops before rendering, identifies the missing font(s) and affected layers,
+  and lets the user either upload the `.ttf`/`.otf` font to AEM or click **Generate with substitute font**
+  to render immediately using the closest typographic match from available AEM fonts (matched by
+  serif/sans/condensed/script/mono category, weight, italic, and family, using each font's embedded
+  OpenType PostScript name).
 - **Hero photos.** A full-bleed smart object (its frame spans the artboard width) is
   cover-fitted like an InDesign photo frame: scaled to cover a wide frame anchored at the left,
   so the left of the photo stays prominent, then cropped by the artboard. The frame's shape is
@@ -376,11 +388,13 @@ the Assets Author API), the job still succeeds and the reason is returned as
 
 ## HTML5 banners and CM360 zips
 
-**An InDesign template is now enough to ship animated HTML5 banners.** The same template can also produce **animated HTML5 ads**. Pages marked `html5` in the page map are exported by
-the InDesign API as live layers (labelled text and images) over transparent PNG slices. In the HTML5 confirmation dialog, choose from 6 whole-banner **Animation styles** (`editorial`, `luxury`, `kinetic`, `retail`, `wipe`, `minimal`); the extension writes one
-Edge Delivery Services page per size and a variations sheet into Document Authoring under `/<template>/<style>`, so every size × row has a
-live preview URL. **Package for CM360** then runs a GitHub Actions workflow in your site repo that builds a
-CM360-ready zip, a GIF preview and a storyboard for each ad, and writes them back to `output/html5/cm360`.
+**An InDesign (`.indd`) or Photoshop (`.psd`) template is now enough to ship animated HTML5 banners.**
+The same template that produces static JPGs can also produce **animated HTML5 ads**:
+
+- **InDesign (`.indd`):** Pages marked `html5` in the page map are exported by the InDesign API as live layers (labelled text and images) over transparent PNG slices.
+- **Photoshop (`.psd`):** Each selected artboard (or every artboard when no `pagemap.csv` is present) is analyzed via Photoshop API v2 `/v2/generate-manifest`: dynamic text and smart-object layers become live HTML5 elements with extracted typography/bounding boxes, and contiguous static layers are rendered as true RGBA transparent z-band PNG slices (automatically patching opaque artboard backgrounds to transparent on the staged copy).
+- **Site configuration (`html5.json`):** Place `html5.json` in the campaign folder, any parent folder, or the Assets root (`/content/dam/html5.json`) — the nearest `html5.json` wins, so a root or brand-level config cascades down to every subfolder unless overridden.
+- **Animation styles & CM360 packaging:** In the HTML5 confirmation dialog, choose from 6 whole-banner **Animation styles** (`editorial`, `luxury`, `kinetic`, `retail`, `wipe`, `minimal`). The extension writes one Edge Delivery Services page per size and a `variations.json` sheet (with Dynamic Media delivery URLs for approved AEM images) into Document Authoring under `/<template>/<style>`, so every size × row has a live preview URL. **Package for CM360** then runs a GitHub Actions workflow in your site repo that builds a CM360-ready zip, a GIF preview and a storyboard for each ad, and writes them back to `output/html5/cm360`.
 
 * [docs/HTML5-HOW-IT-WORKS.md](docs/HTML5-HOW-IT-WORKS.md): requirements, template rules, the render, the EDS
   pages, variations, packaging, and issue codes.
@@ -425,9 +439,9 @@ the folder's `output/`.
 - [x] Headless cloud render on the Adobe InDesign API
 - [x] App Builder Runtime action + presigned storage + AEM read/write-back
 - [x] AEM Assets View "Generate Banners" extension
-- [x] Photoshop (`.psd`) templates via the Adobe Photoshop API — layer-name contract, editable PSDs, AEM relations
+- [x] Photoshop (`.psd`) templates via the Adobe Photoshop API (v2) — layer-name contract, optional `pagemap.csv`, editable PSDs, AEM relations, smart missing-font substitution
 - [x] Timestamped output subfolders, output-folder link, selected-template handling
-- [x] Animated HTML5 banners from an InDesign template — EDS pages per size, variations, CM360 zips with GIF preview and storyboard
+- [x] Animated HTML5 banners from InDesign (`.indd`) and Photoshop (`.psd`) templates — transparent z-band slices, cascading `html5.json` (including `/content/dam/html5.json`), EDS pages per size, variations, CM360 zips with GIF preview and storyboard
 
 ## Built with
 

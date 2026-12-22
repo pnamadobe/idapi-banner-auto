@@ -139,17 +139,17 @@ test('the site comes only from html5.json; campaignPaths', () => {
   expect(p.previewUrl('MedRect_300x250', 'Spring A')).toBe('https://main--banner-ads--teammate.aem.page/spring-sale-2026/medrect-300x250?v=Spring%20A')
 
   // with a template, uses the template name (without extension) instead of the DAM folder name
-  const t = h.campaignPaths(cfg, 'automation', 'United Summer.indd')
-  expect(t.pagePath('MedRect_300x250')).toBe('/united-summer/medrect-300x250')
-  expect(t.rowsPath).toBe('/united-summer/assets/variations.json')
+  const t = h.campaignPaths(cfg, 'automation', 'Brand Summer.indd')
+  expect(t.pagePath('MedRect_300x250')).toBe('/brand-summer/medrect-300x250')
+  expect(t.rowsPath).toBe('/brand-summer/assets/variations.json')
 
   // only two folder levels in DA: /<template-name>/<animation-style> (plus /assets for supporting files)
-  const styled = h.campaignPaths(cfg, 'automation', 'United Summer.indd', 'kinetic')
-  expect(styled.base).toBe('/united-summer/kinetic')
-  expect(styled.assetsBase).toBe('/united-summer/kinetic/assets')
-  expect(styled.pagePath('MedRect_300x250')).toBe('/united-summer/kinetic/medrect-300x250')
-  expect(styled.rowsPath).toBe('/united-summer/kinetic/assets/variations.json')
-  expect(styled.previewUrl('MedRect_300x250', 'Spring A')).toBe('https://main--banner-ads--teammate.aem.page/united-summer/kinetic/medrect-300x250?v=Spring%20A')
+  const styled = h.campaignPaths(cfg, 'automation', 'Brand Summer.indd', 'kinetic')
+  expect(styled.base).toBe('/brand-summer/kinetic')
+  expect(styled.assetsBase).toBe('/brand-summer/kinetic/assets')
+  expect(styled.pagePath('MedRect_300x250')).toBe('/brand-summer/kinetic/medrect-300x250')
+  expect(styled.rowsPath).toBe('/brand-summer/kinetic/assets/variations.json')
+  expect(styled.previewUrl('MedRect_300x250', 'Spring A')).toBe('https://main--banner-ads--teammate.aem.page/brand-summer/kinetic/medrect-300x250?v=Spring%20A')
 })
 
 test('whole-banner animation styles assign distinct choreographies and respect overrides', () => {
@@ -189,18 +189,18 @@ test('whole-banner animation styles assign distinct choreographies and respect o
 
 test('parseAdPage round-trips an existing DA or EDS page into a reusable manifest page', () => {
   const layers = h.layersFromManifest(MANIFEST, {
-    sliceUrl: (s) => `https://content.da.live/pnamadobe/banner-ads/cwfall/editorial/${s.name}.png`,
+    sliceUrl: (s) => `https://content.da.live/acme/banner-ads/cwfall/editorial/${s.name}.png`,
     animationStyle: 'editorial',
     duration: 6
   })
   const html = h.daPageHtml({ width: 300, height: 250, duration: 6, loops: 1, rowsPath: '/cwfall/editorial/variations.json', layers })
-  const parsed = h.parseAdPage(html, 'https://main--banner-ads--pnamadobe.aem.page/cwfall/editorial/')
+  const parsed = h.parseAdPage(html, 'https://main--banner-ads--acme.aem.page/cwfall/editorial/')
   expect(parsed).toMatchObject({
     width: 300,
     height: 250,
     slices: [
-      { name: 'static-0', z: 0, box: { x: 0, y: 0, w: 300, h: 250 }, url: 'https://admin.da.live/source/pnamadobe/banner-ads/cwfall/editorial/static-0.png' },
-      { name: 'static-1', z: 3, box: { x: 0, y: 0, w: 300, h: 250 }, url: 'https://admin.da.live/source/pnamadobe/banner-ads/cwfall/editorial/static-1.png' }
+      { name: 'static-0', z: 0, box: { x: 0, y: 0, w: 300, h: 250 }, url: 'https://admin.da.live/source/acme/banner-ads/cwfall/editorial/static-0.png' },
+      { name: 'static-1', z: 3, box: { x: 0, y: 0, w: 300, h: 250 }, url: 'https://admin.da.live/source/acme/banner-ads/cwfall/editorial/static-1.png' }
     ],
     elements: [
       { label: 'hero', kind: 'image', z: 1, box: { x: 0, y: 0, w: 300, h: 250 }, rawStyle: 'focus:50,30' },
@@ -208,7 +208,7 @@ test('parseAdPage round-trips an existing DA or EDS page into a reusable manifes
       { label: 'cta', kind: 'text', z: 4, box: { x: 16, y: 206, w: 120, h: 28 }, rawStyle: 'button' }
     ]
   })
-  const restyled = h.layersFromManifest(parsed, { sliceUrl: (s) => `https://content.da.live/pnamadobe/banner-ads/cwfall/wipe/${s.name}.png`, animationStyle: 'wipe', duration: 6 })
+  const restyled = h.layersFromManifest(parsed, { sliceUrl: (s) => `https://content.da.live/acme/banner-ads/cwfall/wipe/${s.name}.png`, animationStyle: 'wipe', duration: 6 })
   expect(restyled.map((l) => [l.name, l.motion, l.style])).toEqual([
     ['static-0', '', ''],
     ['hero', 'wipe@0/0.6', 'focus:50,30'],

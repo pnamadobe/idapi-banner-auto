@@ -6,7 +6,7 @@
 const crypto = require('crypto')
 const stateLib = require('@adobe/aio-lib-state')
 const { Core } = require('@adobe/aio-sdk')
-const { errorResponse, userBearer, isAllowedImsOrg, initState, stringParameters } = require('./utils')
+const { errorResponse, userBearer, isAllowedImsOrg, isAllowedGithubRepo, isAllowedDaOrg, initState, stringParameters } = require('./utils')
 const { aemContext, aemDownload, aemListSafe, jobManifestName, html5SiteFor, hasFolderAccess } = require('./generate-idapi-banners/engine')
 const { classify } = require('./generate-idapi-banners/classify')
 const pkg = require('./generate-idapi-banners/package')
@@ -20,11 +20,16 @@ const STALE_MS = 15 * 60 * 1000
 const isStale = (p) => p.status === 'running' && Date.now() - Date.parse(p.updatedAt || p.createdAt) >= STALE_MS
 const list = (v) => (v == null || v === '' ? undefined : (Array.isArray(v) ? v : String(v).split(',')).map((s) => String(s).trim()).filter(Boolean))
 
+const TRUSTED_WRITEBACK_RE = /^https:\/\/[a-z0-9-]+\.adobeioruntime\.net\/api\/v1\/web\/aem-assets-assetsview-1\/html5-writeback$/i
 function writebackUrl (params) {
-  if (params.HTML5_WRITEBACK_URL) return String(params.HTML5_WRITEBACK_URL)
   const ns = process.env.__OW_NAMESPACE
-  if (!ns) throw new Error('Runtime namespace is unavailable')
-  return `https://${ns}.adobeioruntime.net/api/v1/web/aem-assets-assetsview-1/html5-writeback`
+  if (ns) return `https://${ns}.adobeioruntime.net/api/v1/web/aem-assets-assetsview-1/html5-writeback`
+  const explicit = String(params.HTML5_WRITEBACK_URL || '').trim()
+  if (explicit) {
+    if (!TRUSTED_WRITEBACK_RE.test(explicit)) throw new Error('HTML5_WRITEBACK_URL must be a trusted Adobe I/O Runtime web action URL')
+    return explicit
+  }
+  throw new Error('Runtime namespace is unavailable')
 }
 
 async function main (params) {
@@ -85,7 +90,9 @@ async function main (params) {
 
     const entries = await aemListSafe(jobAuthor, aemToken, job.folder)
     const c = classify(entries, job.template)
-    if (!c.pagemap || !c.variations) return errorResponse(422, 'the job folder has no pagemap or variations CSV', logger)
+    if (!c.variations) return errorResponse(422, 'the job folder has no variations CSV', logger)
+    const html5Pages = (job.html5 && Array.isArray(job.html5.pages) ? job.html5.pages : []).map((p) => String(p && p.page || '').trim()).filter(Boolean)
+    if (!c.pagemap && !html5Pages.length) return errorResponse(422, 'the job folder has no pagemap or variations CSV', logger)
     // The site comes from the campaign folder's html5.json, as for the HTML5 run itself.
     let cfg
     try {
@@ -94,8 +101,17 @@ async function main (params) {
       if (e.code === 'HTML5_NO_SITE') return errorResponse(422, e.message, logger)
       throw e
     }
+    if (!isAllowedDaOrg(cfg.org, params)) {
+      return errorResponse(403, `Document Authoring organization "${cfg.org}" is not authorized for this deployment`, logger)
+    }
+    if (!isAllowedGithubRepo(cfg.repo, params)) {
+      return errorResponse(403, `GitHub repository "${cfg.repo}" is not authorized for this deployment`, logger)
+    }
+    const pagemapText = c.pagemap
+      ? (await aemDownload(jobAuthor, aemToken, `${job.folder}/${c.pagemap.name}`)).toString('utf8')
+      : ['pagenumber,pagename,html5', ...html5Pages.map((name, idx) => `${idx + 1},${name},yes`)].join('\n')
     const ads = pkg.buildAds({
-      pagemapText: (await aemDownload(jobAuthor, aemToken, `${job.folder}/${c.pagemap.name}`)).toString('utf8'),
+      pagemapText,
       csvText: (await aemDownload(jobAuthor, aemToken, `${job.folder}/${c.variations.name}`)).toString('utf8'),
       outputs: job.outputs || [],
       cfg,

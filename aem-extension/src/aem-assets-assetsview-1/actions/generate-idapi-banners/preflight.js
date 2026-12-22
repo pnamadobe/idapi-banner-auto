@@ -13,7 +13,7 @@
  */
 
 const { csvRecords } = require('./csv')
-const { splitRecord, pagemapNames, artboardsFromManifest, selectArtboards, mapColumns, isImageCell } = require('./psd')
+const { splitRecord, pagemapNames, artboardsFromManifest, selectArtboards, mapColumns, isImageCell, pickSubstituteFont } = require('./psd')
 const { parseRef } = require('./images')
 const { dropClickthroughColumns } = require('./html5')
 
@@ -265,7 +265,7 @@ function result (c, stats) {
 //   known                 job-folder-relative file paths seen while listing (optional; finds wrong-case names)
 //   probes                Map(damPath -> { size, dims }) for opened images (optional)
 //   templateFacts         { pageCount?, imageColumns? } when the caller knows them (optional)
-function runPreflight ({ csvText, pagemapText, plan, known, probes, templateFacts, limits }) {
+function runPreflight ({ csvText, pagemapText, pagemapOptional = false, plan, known, probes, templateFacts, limits }) {
   const lim = { ...DEFAULT_LIMITS, ...(limits || {}) }
   const c = collector()
   const csv = parseCsv(csvText)
@@ -276,7 +276,8 @@ function runPreflight ({ csvText, pagemapText, plan, known, probes, templateFact
     checkImages(csv, c, { plan: plan || { resolved: [], unresolved: [], ambiguous: [], invalid: [] }, known, probes }, kinds)
     checkEmptyCells(csv, c)
   }
-  const pages = checkPagemap(pagemapText, c, templateFacts)
+  const hasPagemap = Boolean(String(pagemapText || '').trim())
+  const pages = (pagemapOptional && !hasPagemap) ? 0 : checkPagemap(pagemapText, c, templateFacts)
   const outputs = csv.rows.length * pages
   if (outputs > lim.volumeWarn) c.warn('VOLUME_HIGH', `This job would render ${outputs} files (${plural(csv.rows.length, 'row')} x ${plural(pages, 'page')}). That is a long run; check this is the intended CSV.`)
   return result(c, { rows: csv.rows.length, pages, outputs, images: plan ? plan.resolved.length : 0 })
@@ -391,9 +392,10 @@ function fontsFromManifest (manifest) {
 }
 
 // Stage 2 for a PSD template: needs the manifest, so it runs on the first batch of a job.
-//   manifest     the parsed generate-manifest output
-//   stagedFonts  font file names that will be sent with the render
-function runPsdChecks ({ csvText, pagemapText, manifest, stagedFonts }) {
+//   manifest        the parsed generate-manifest output
+//   stagedFonts     font file names (or { fileName, postScriptName } entries) sent with the render
+//   substituteFonts when true, missing fonts warn and render with the closest staged substitute
+function runPsdChecks ({ csvText, pagemapText, manifest, stagedFonts, substituteFonts = false }) {
   const c = collector()
   const csv = parseCsv(csvText)
   const all = artboardsFromManifest(manifest)
@@ -401,7 +403,10 @@ function runPsdChecks ({ csvText, pagemapText, manifest, stagedFonts }) {
   let selected = []
 
   if (!all.length) {
-    c.error('PSD_NO_ARTBOARDS', 'The Photoshop template has no artboards, so there is nothing to render. Each page in the page map must be an artboard.')
+    c.error('PSD_NO_ARTBOARDS', 'The Photoshop template has no artboards, so there is nothing to render. Each banner size in the PSD must be an artboard.')
+  } else if (!String(pagemapText || '').trim()) {
+    // No pagemap.csv provided: render every artboard in the PSD using its artboard name.
+    selected = all
   } else {
     const sel = selectArtboards(all, names)
     selected = sel.selected
@@ -445,14 +450,34 @@ function runPsdChecks ({ csvText, pagemapText, manifest, stagedFonts }) {
     }
   }
 
-  const have = new Set((stagedFonts || []).map(fontKey))
+  const have = new Set()
+  for (const f of stagedFonts || []) {
+    if (typeof f === 'string') {
+      have.add(fontKey(f))
+    } else if (f && typeof f === 'object') {
+      if (f.fileName) have.add(fontKey(f.fileName))
+      if (f.postScriptName) have.add(fontKey(f.postScriptName))
+    }
+  }
   const lost = fontsFromManifest(manifest).filter((f) => f.available === false && !have.has(fontKey(f.name)))
+  let suggestedSubstitute = ''
   if (lost.length) {
     const used = lost.map((f) => `"${f.name}"${f.layers.length ? ` (${f.layers.slice(0, 3).join(', ')})` : ''}`).join(', ')
-    c.warn('PSD_FONT_MISSING', `The template uses ${plural(lost.length, 'font')} that Photoshop reports as unavailable, with no matching font file staged: ${used}. Text would fail to render. Add a font file for ${lost.length === 1 ? 'it' : 'each'} to the job's fonts folder.`)
+    const sub = pickSubstituteFont(lost[0].name, stagedFonts)
+    suggestedSubstitute = sub.postScriptName
+    const subHint = sub.fileName ? `"${sub.postScriptName}" (${sub.fileName})` : `"${sub.postScriptName}"`
+    if (substituteFonts) {
+      c.warn('PSD_FONT_MISSING', `Missing ${plural(lost.length, 'font')}: ${used}. Substituting with closest available font ${subHint}.`)
+    } else {
+      c.error('PSD_FONT_MISSING', `Missing ${plural(lost.length, 'font')}: ${used}. Upload the font file (.ttf or .otf) to /content/dam/fonts (or this folder's fonts/ subfolder) in AEM and publish it, or click "Generate with substitute font" to render with ${subHint}.`)
+    }
   }
 
-  return result(c, { rows: csv.rows.length, pages: selected.length, outputs: csv.rows.length * selected.length, images: 0 })
+  return {
+    ...result(c, { rows: csv.rows.length, pages: selected.length, outputs: csv.rows.length * selected.length, images: 0 }),
+    missingFonts: lost.map((f) => f.name),
+    ...(suggestedSubstitute ? { suggestedSubstitute } : {})
+  }
 }
 
 module.exports = { parsePreflightPayload, sanitizeIndFindings, runPreflight, runPsdChecks, summarize, MAX_STORED_FINDINGS, fontsFromManifest, missingInputs, parseCsv, result, collector, where, columnKinds, OUTPUT_COLUMN, DEFAULT_LIMITS, plural, rowsText }

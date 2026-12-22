@@ -4,7 +4,7 @@
  */
 const stateLib = require('@adobe/aio-lib-state')
 const { Core } = require('@adobe/aio-sdk')
-const { errorResponse, stringParameters, checkMissingRequestInputs, userBearer, isAllowedImsOrg, initState } = require('../utils')
+const { errorResponse, stringParameters, checkMissingRequestInputs, userBearer, isAllowedImsOrg, isAllowedDaOrg, initState } = require('../utils')
 const { keyFor, publicJob: baseJob, outputUrl, isTemplateName, isDamFolder, outputMode } = require('../job-utils')
 const { inspectInputs, resolveOutputFolder, aemContext, hasFolderAccess, html5SiteFor, hasDurableAemAuth } = require('./engine')
 const { summarize, MAX_STORED_FINDINGS } = require('./preflight')
@@ -42,6 +42,7 @@ async function main (params) {
     if (!isDamFolder(params.folder)) return errorResponse(400, 'folder must be a /content/dam/... path', logger)
     // The dialog's site picker: check the DA site as the signed-in user, then save it in html5.json.
     if (String(params.saveSite || '') === '1') {
+      if (!isAllowedDaOrg(params.org, params)) return errorResponse(403, 'Document Authoring organization is not authorized for this deployment', logger)
       try {
         const { author } = await aemContext(params)
         const saved = await saveSite({ author, userToken: callerToken, folder: params.folder, target: params.target, org: params.org, site: params.site })
@@ -65,7 +66,11 @@ async function main (params) {
     // html5.json) or why HTML5 can't run in this folder (html5SiteError).
     if (String(params.preflight || '') === '1') {
       const body = await inspectInputs({ ...params, template })
-      try { await state.put(pfKey, JSON.stringify({ at: Date.now(), body }), { ttl: 180 }) } catch (e) { /* non-fatal */ }
+      // Never cache preflight results that depend on per-caller external template-linked asset permissions.
+      const hasExternalLinks = Boolean((body.allowedLinkedAssets && body.allowedLinkedAssets.length) || (body.deniedLinkedAssets && body.deniedLinkedAssets.length))
+      if (!hasExternalLinks) {
+        try { await state.put(pfKey, JSON.stringify({ at: Date.now(), body }), { ttl: 180 }) } catch (e) { /* non-fatal */ }
+      }
       return { statusCode: 200, body }
     }
     // Preflight gate: errors stop the start (HTTP 422) unless preflightOverride=1. Not run for a job that
@@ -73,13 +78,15 @@ async function main (params) {
     // (e.g. AEM unreachable) does not block; the worker reports such failures on the job.
     // Reuses a fresh (<3 min) preflight cached from the modal's open check so clicking Generate responds immediately.
     const override = /^(1|true|yes)$/i.test(String(params.preflightOverride || ''))
+    const substituteFonts = /^(1|true|yes)$/i.test(String(params.substituteFonts || ''))
     let checked = null
     const gate = async () => {
       try {
         const cachedPf = await state.get(pfKey)
         if (cachedPf && cachedPf.value) {
           const parsed = JSON.parse(cachedPf.value)
-          if (parsed && parsed.body && Date.now() - Number(parsed.at || 0) < 180 * 1000) {
+          const hasExternalLinks = Boolean(parsed && parsed.body && ((parsed.body.allowedLinkedAssets && parsed.body.allowedLinkedAssets.length) || (parsed.body.deniedLinkedAssets && parsed.body.deniedLinkedAssets.length)))
+          if (parsed && parsed.body && !hasExternalLinks && Date.now() - Number(parsed.at || 0) < 180 * 1000) {
             checked = parsed.body
             await state.delete(pfKey).catch(() => {})
           }
@@ -89,16 +96,24 @@ async function main (params) {
         logger.warn(`preflight could not run: ${e.message}`)
         return null
       }
-      if (checked.ok || override) return null
+      // Access-denied template-linked assets are never bypassable via preflightOverride.
+      const denied = Array.isArray(checked.deniedLinkedAssets) ? checked.deniedLinkedAssets : []
+      if (denied.length) {
+        return errorResponse(403, `you do not have access to template-linked asset(s): ${denied.map((d) => d.name || d).join(', ')}`, logger)
+      }
+      const remainingErrors = (checked.findings || []).filter((f) => f.severity === 'error' && !(substituteFonts && f.code === 'PSD_FONT_MISSING'))
+      if (checked.ok || override || !remainingErrors.length) return null
       return { statusCode: 422, body: { error: summarize(checked.findings), findings: checked.findings } }
     }
     // Findings kept on the job: shown by the status action, and the worker's stage-2 gate honours the override.
+    // allowedLinkedAssets binds the worker to only external DAM links verified against the initiating user.
     const stamp = (job) => {
       job.preflightOverride = override
+      job.substituteFonts = substituteFonts
+      job.allowedLinkedAssets = Array.isArray(checked && checked.allowedLinkedAssets) ? checked.allowedLinkedAssets : []
       delete job.findings
       if (checked) job.findings = checked.findings.slice(0, MAX_STORED_FINDINGS)
     }
-    if (writeHtml5 && /\.psd$/i.test(template)) return errorResponse(400, 'HTML5 banners need an InDesign template for now', logger)
     // HTML5 pages are written to Document Authoring as the signed-in user (DA does not accept the
     // render service's token). The token is handed to the worker in the invocation only: it is never
     // stored on the job, in state or in AEM. DA_TOKEN, when configured on the worker, overrides it.
@@ -113,6 +128,9 @@ async function main (params) {
       } catch (e) {
         if (e.code === 'HTML5_NO_SITE') return errorResponse(422, e.message, logger)
         logger.warn(`html5.json could not be read: ${e.message}`) // the worker reports it on the job
+      }
+      if (site && !isAllowedDaOrg(site.org, params)) {
+        return errorResponse(403, `Document Authoring organization "${site.org}" is not authorized for this deployment`, logger)
       }
     }
     // Where an HTML5 job's DA pages go, so the modal can link the DA folder as soon as the job starts.
