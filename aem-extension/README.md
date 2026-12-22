@@ -22,6 +22,7 @@ Select an `.indd` or `.psd` template inside a campaign folder in **AEM Assets Vi
 ## Prerequisites
 
 - **Adobe Experience Manager as a Cloud Service (AEM Assets)** with **Assets View** UI Extensibility (`aem/assets/assetsview/1`) enabled for your IMS Organization.
+- **Dynamic Media with OpenAPI capabilities** *(required for HTML5 banners)*: Swapped images in `variations.json` are served via AEM Dynamic Media delivery URLs (`delivery-p<program>-e<env>.adobeaemcloud.com`), and those assets must be **approved** in AEM to render in EDS previews and CM360 packages.
 - **Adobe Developer App Builder** entitlement in your IMS Organization.
 - **Adobe Firefly Services** OAuth Server-to-Server credential with **InDesign API** (for `.indd` templates), **Photoshop API** (for `.psd` templates), or both entitlements.
 - **Durable AEM Server-to-Server Credential** (OAuth S2S Client ID & Secret or Cloud Manager Service Credential JSON) with read/write permissions on target `/content/dam` campaign folders.

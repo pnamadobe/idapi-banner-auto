@@ -11,7 +11,7 @@ whole campaign's worth of on-brand banners, rendered on demand.
 > **New: animated HTML5 banners from InDesign (`.indd`) *and* Photoshop (`.psd`) templates.**
 > **Generate HTML5 banners** in the Generate Banners dialog turns either template into live, animated ads: one Edge Delivery Services page per
 > size (or per PSD artboard — no `pagemap.csv` required for PSDs), previewable for every variation, then packaged as **CM360-ready zips** with a GIF preview and a
-> storyboard. No HTML authoring and no second design file. See
+> storyboard. No HTML authoring and no second design file. *(Requires **AEM Dynamic Media with OpenAPI capabilities** enabled, with swapped campaign images **approved** in AEM.)* See
 > [HTML5 banners and CM360 zips](#html5-banners-and-cm360-zips).
 
 | [![aem and id api banners](https://img.youtube.com/vi/2BmTsjDteeo/maxresdefault.jpg)](https://youtu.be/2BmTsjDteeo) | [![html5 banner ads](https://img.youtube.com/vi/fjDVE1Uv6iY/maxresdefault.jpg)](https://youtu.be/fjDVE1Uv6iY) |
@@ -393,6 +393,7 @@ The same template that produces static JPGs can also produce **animated HTML5 ad
 
 - **InDesign (`.indd`):** Pages marked `html5` in the page map are exported by the InDesign API as live layers (labelled text and images) over transparent PNG slices.
 - **Photoshop (`.psd`):** Each selected artboard (or every artboard when no `pagemap.csv` is present) is analyzed via Photoshop API v2 `/v2/generate-manifest`: dynamic text and smart-object layers become live HTML5 elements with extracted typography/bounding boxes, and contiguous static layers are rendered as true RGBA transparent z-band PNG slices (automatically patching opaque artboard backgrounds to transparent on the staged copy).
+- **Dynamic Media requirement:** Animated HTML5 banners require **Dynamic Media with OpenAPI capabilities** enabled on your AEM as a Cloud Service environment, and any swapped campaign images referenced in the variations CSV must be **approved** in AEM so Dynamic Media delivers them (`delivery-p<program>-e<env>.adobeaemcloud.com`). Unapproved assets return 404 in the live EDS preview.
 - **Site configuration (`html5.json`):** Place `html5.json` in the campaign folder, any parent folder, or the Assets root (`/content/dam/html5.json`) — the nearest `html5.json` wins, so a root or brand-level config cascades down to every subfolder unless overridden.
 - **Animation styles & CM360 packaging:** In the HTML5 confirmation dialog, choose from 6 whole-banner **Animation styles** (`editorial`, `luxury`, `kinetic`, `retail`, `wipe`, `minimal`). The extension writes one Edge Delivery Services page per size and a `variations.json` sheet (with Dynamic Media delivery URLs for approved AEM images) into Document Authoring under `/<template>/<style>`, so every size × row has a live preview URL. **Package for CM360** then runs a GitHub Actions workflow in your site repo that builds a CM360-ready zip, a GIF preview and a storyboard for each ad, and writes them back to `output/html5/cm360`.
 
